@@ -766,7 +766,13 @@ const scenes = {
       g.teleport(s.at.x + 0.6, s.at.z)
       // (Settled before the press, and the taking waited for: on a loaded machine the first frames after a
       // teleport ran long, and a fixed 200 ms / 250 ms read 'took: false' with nothing wrong — 2026-11-27.)
+      // (The land built round the jump first: until it is, the simulation holds — the wanderer still reads
+      // grounded from before the jump, and an E pressed then went stale before any step read it.)
+      for (let k = 0; k < 150 && !g.terrainView.settled(); k++) await new Promise((r) => setTimeout(r, 80))
       for (let k = 0; k < 30 && !g.wanderer.grounded; k++) await new Promise((r) => setTimeout(r, 100))
+      // (And the land's reveal over: a teleport out of the hall at the start is the first step outside, and
+      // while that camera move plays the game holds input — the E pressed during it was lost.)
+      for (let k = 0; k < 80 && (g.reveal.active || g.opening !== 'done'); k++) await new Promise((r) => setTimeout(r, 100))
       await new Promise((r) => setTimeout(r, 300))
       g.input.press('KeyE')
       await new Promise((r) => setTimeout(r, 150))
@@ -1559,7 +1565,13 @@ const scenes = {
       g.teleport(s.at.x - 1.2, s.at.z, s.at.y - 1.1)
       // (Settled before the press, and the taking waited for: on a loaded machine the first frames after a
       // teleport ran long, and a fixed 200 ms / 250 ms read 'took: false' with nothing wrong — 2026-11-27.)
+      // (The land built round the jump first: until it is, the simulation holds — the wanderer still reads
+      // grounded from before the jump, and an E pressed then went stale before any step read it.)
+      for (let k = 0; k < 150 && !g.terrainView.settled(); k++) await new Promise((r) => setTimeout(r, 80))
       for (let k = 0; k < 30 && !g.wanderer.grounded; k++) await new Promise((r) => setTimeout(r, 100))
+      // (And the land's reveal over: a teleport out of the hall at the start is the first step outside, and
+      // while that camera move plays the game holds input — the E pressed during it was lost.)
+      for (let k = 0; k < 80 && (g.reveal.active || g.opening !== 'done'); k++) await new Promise((r) => setTimeout(r, 100))
       await new Promise((r) => setTimeout(r, 300))
       g.input.press('KeyE')
       await new Promise((r) => setTimeout(r, 150))
