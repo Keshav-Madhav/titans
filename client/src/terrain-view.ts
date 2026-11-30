@@ -523,7 +523,19 @@ export class TerrainView {
         Nn[v * 3] = nx
         Nn[v * 3 + 1] = ny
         Nn[v * 3 + 2] = nz
-        this.shade(C, SA, SB, v, x, z, h, ny, D[hi])
+        // (On coarse chunks the ground's layers take the slope from the steeper side: a 20 m ledge across
+        // one 8 m quad, differenced over 16 m, read ~50° — sand — while the material judged each big
+        // triangle alone, a sawtooth of sand and red rock along every far ledge of the Dune Sea; far
+        // off, the material now leaves it to these weights. 2026-11-30.)
+        // (The Dune Sea's only: elsewhere rock starts at ~33°, which the plain slope finds; taken everywhere,
+        // a steep grass hill at the desert's edge came out one dark red slab.)
+        let nyL = ny
+        if (step >= 4) {
+          const sx = Math.max(Math.abs(H[hi - 1] - h), Math.abs(H[hi + 1] - h))
+          const sz = Math.max(Math.abs(H[hi - H_ROW] - h), Math.abs(H[hi + H_ROW] - h))
+          nyL = Math.min(ny, step / Math.sqrt(sx * sx + sz * sz + step * step))
+        }
+        this.shade(C, SA, SB, v, x, z, h, ny, D[hi], nyL)
       }
     }
 
@@ -587,11 +599,11 @@ export class TerrainView {
    * the vertex colour, the forest canopy seen from afar (r) and a darkening
    * for freshly churned ground (g).
    */
-  private shade(C: Float32Array, SA: Uint8Array, SB: Uint8Array, v: number, x: number, z: number, h: number, ny: number, delta: number): void {
+  private shade(C: Float32Array, SA: Uint8Array, SB: Uint8Array, v: number, x: number, z: number, h: number, ny: number, delta: number, nySteep = ny): void {
     const n = this.detail(x * 0.013, z * 0.013)
     const big = this.detail(x * 0.0017 + 5.3, z * 0.0017 - 2.1)
-    const slope = 1 - ny
     const r = this.terrain.base.regions.at(x, z, this.w)
+    const slope = 1 - (ny + (nySteep - ny) * r.desert)
     const w = this.sw
     w.fill(0)
 

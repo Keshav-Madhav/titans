@@ -606,6 +606,15 @@ Each phase ends playable. Phases are in PLAN.md §6.
         off the mesas' ledge paths but checkered a dune's steep crest red: back to ~60; the ledge flaps
         are a mesh problem, still open.) Full sweep 61/61 with solo reruns: sight, glide, woodbell fail only under
         load (their real E/Space presses) — a bisect of 8 commits found no regression.
+        2026-11-30: the gates' E-press flakes were not load at all: after a jump the simulation holds until
+        the land there is built, so a press before that was taken by nothing (sight, bow, glide, woodbell,
+        and the keys gate's stick walk wait for the land now). The far "flaps" on the Dune Sea's ledges
+        were the land's level of detail: past ~400 m its triangles are 8-32 m, and judged one by one a
+        ledge running across the grid came out a sawtooth of sand and red rock. Far off the material
+        now leaves rock to the ground's own layers, which on coarse chunks in the desert take the slope
+        from the steeper side — the ledge is a soft red band; near views unchanged (A/B, 4 mesas, 3
+        distances). Still the land's: the canyons' walls are long smooth curves with no small bays
+        (the mesas and the escarpment have them), planar ramps where a canyon crosses a pass.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

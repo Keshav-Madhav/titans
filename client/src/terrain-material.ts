@@ -356,13 +356,17 @@ export function makeTerrainMaterial(tex: TerrainTextures, detail: THREE.Texture)
         // (In the desert, sand holds to a much steeper face: a dune's slip face is sand, and the red
         // strata belong to the mesas' near-vertical walls — the tour, 2026-11-07, found whole dune
         // faces painted as red cliff, sawtoothed where they met the sand.)
-        float gSteep = 1.0 - smoothstep(mix(0.58, 0.24, vColor.b), mix(0.8, 0.42, vColor.b), min(gN.y, abs(gFlat.y) + 0.06));
+        // (Only near: far off the land's triangles are 4-32 m, and judged one by one a ledge running across
+        // the grid came out a sawtooth of sand and red rock — the "flaps" along the Dune Sea's far ledges.
+        // There the vertices' own layers decide, their slope taken from the steeper side, terrain-view.ts.)
+        float gTrust = 1.0 - smoothstep(170.0, 380.0, gDist);
+        float gSteep = 1.0 - smoothstep(mix(0.58, 0.24, vColor.b), mix(0.8, 0.42, vColor.b), min(gN.y, mix(gN.y, abs(gFlat.y) + 0.06, gTrust)));
         // (But a triangle steeper than a slip face ever is — ~60° and up — is the cliff's, whatever the
         // smooth normal says: at a mesa's foot the sand ran up the wall's first triangles in pale lit
         // teeth, tour 1126d spot 20. A dune's slip face, ~34°, is far from it.)
         // (Not lower: at ~45 a dune's steep crest came out a checkerboard of red rock, its triangles either
         // side of the line, and by the smooth normal a whole red patch — tour 1127 spot 64. Past ~60 only.)
-        gSteep = max(gSteep, vColor.b * (1.0 - smoothstep(0.35, 0.5, abs(gFlat.y))));
+        gSteep = max(gSteep, gTrust * vColor.b * (1.0 - smoothstep(0.35, 0.5, abs(gFlat.y))));
         // The facing on steep ground comes from the triangle (the smoothed normal can
         // still point up on a wall at coarse detail); only its horizontal part, so the
         // projection turns smoothly round a cliff instead of jumping at each edge.
