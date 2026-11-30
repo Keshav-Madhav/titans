@@ -21,6 +21,8 @@ const face = async (tx, tz, pitch, dist) => {
   await page.evaluate(([tx, tz, pitch, dist]) => { const g = window.__g, w = g.wanderer.pos; const d = new g.THREE.Vector3(); g.camera.getWorldDirection(d); if (d.x * (tx - w.x) + d.z * (tz - w.z) < 0) g.setCam(Math.atan2(tx - w.x, tz - w.z) + Math.PI, pitch, dist) }, [tx, tz, pitch, dist])
 }
 await page.evaluate(() => { const g = window.__g, b = g.sunkBells.bells.find((x) => x.def.id === 'bell-wood'); g.teleport(b.stand.x, b.stand.z) })
+// (Until the land round the jump is built the simulation holds: a strike in that time was lost.)
+await page.waitForFunction(() => window.__g.terrainView.settled(), null, { timeout: 15000 }).catch(() => {})
 await page.waitForTimeout(800)
 const bp = await page.evaluate(() => { const b = window.__g.sunkBells.bells.find((x) => x.def.id === 'bell-wood'); return [b.def.x, b.def.z] })
 await face(bp[0], bp[1], 0.1, 7)

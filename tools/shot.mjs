@@ -1346,6 +1346,9 @@ const scenes = {
       const c = g.spots.spots.find((s) => s.id === 'cloak')
       const x = c.at.x - 60
       const z = c.at.z
+      // (The land there built first: until it is, the simulation holds and the Space below went stale.)
+      g.teleport(x, z)
+      for (let k = 0; k < 150 && !g.terrainView.settled(); k++) await new Promise((r) => setTimeout(r, 80))
       const y0 = g.heightAt(x, z) + 150
       g.wanderer.place(x, y0, z)
       g.setCam(Math.atan2(x, z), 0.15, 8) // looking toward the centre

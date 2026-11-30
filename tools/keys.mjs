@@ -86,6 +86,9 @@ try {
   // 7. A pad: the left stick part-way walks (slower than full), the right stick looks.
   const pad = await ev(async () => {
     const g = window.__g
+    // (The land built first: after the reload above the simulation holds until it is, and a stick held
+    // meanwhile walked 0.4-1.7 m of a 4.7 m stride — the gate's flake under load, 2026-11-30.)
+    for (let k = 0; k < 150 && !g.terrainView.settled(); k++) await new Promise((r) => setTimeout(r, 80))
     const fake = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), connected: true }
     navigator.getGamepads = () => [fake]
     const walk = async (ly, ms) => {
