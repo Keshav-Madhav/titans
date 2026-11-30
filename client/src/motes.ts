@@ -15,6 +15,8 @@
 import * as THREE from 'three'
 import { mulberry32 } from '@titans/shared'
 
+const _want = new THREE.Vector4()
+
 const COUNTS = [1400, 700, 320, 300, 420, 140]
 /** The box round the camera (metres): wide, and lower than it is wide. */
 const BOX = new THREE.Vector3(56, 22, 56)
@@ -238,7 +240,7 @@ export class Motes {
     const low = 1 - THREE.MathUtils.smoothstep(air.above, 6, 40)
     const dry = 1 - air.rain
     const day = 1 - air.night
-    const want = new THREE.Vector4(
+    const want = _want.set(
       air.desert * low * dry * (0.3 + 0.7 * air.wind),
       air.forest * dry * (0.35 + 0.65 * day) * (1 - 0.6 * air.indoors),
       air.open * (1 - air.desert) * dry * day * (0.4 + 0.6 * air.wind) * 0.8,

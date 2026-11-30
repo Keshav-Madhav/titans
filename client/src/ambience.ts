@@ -29,6 +29,7 @@ const _q = new THREE.Quaternion()
 const _p = new THREE.Vector3()
 const _s = new THREE.Vector3()
 const _up = new THREE.Vector3(0, 1, 0)
+const _e = new THREE.Euler()
 
 export class Ambience {
   readonly group = new THREE.Group()
@@ -235,7 +236,7 @@ export class Ambience {
       b.v.y = Math.max(1.2, b.v.y - 1.5 * dt)
       b.p.addScaledVector(b.v, dt)
       const flap = Math.sin(this.time * 30 + b.p.x) * 0.5
-      _q.setFromEuler(new THREE.Euler(flap, Math.atan2(b.v.x, b.v.z), 0))
+      _q.setFromEuler(_e.set(flap, Math.atan2(b.v.x, b.v.z), 0))
       _m.compose(b.p, _q, _s.set(b.size, b.size, b.size))
       this.flushed.setMatrixAt(fk++, _m)
     }
@@ -311,7 +312,7 @@ export class Ambience {
         const z = h.at.z + Math.sin(a) * r
         const y = h.at.y + h.H * (0.04 + 0.03 * Math.sin(a * 2 + j))
         const flap = Math.sin(this.time * 3 + j) > 0.85 ? 0.35 : 0
-        _q.setFromEuler(new THREE.Euler(flap, -a, 0.25))
+        _q.setFromEuler(_e.set(flap, -a, 0.25))
         const sz = Math.max(1, h.H / 300) * 1.4
         _m.compose(_p.set(x, y, z), _q, _s.set(sz, sz, sz))
         this.circlers.setMatrixAt(k, _m)

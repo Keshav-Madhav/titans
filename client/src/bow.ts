@@ -10,6 +10,8 @@ const SPEED = 95
 const GRAVITY = 9.8
 const ARROWS = 24
 
+const _prev = new THREE.Vector3()
+
 interface Arrow {
   mesh: THREE.Mesh
   pos: THREE.Vector3
@@ -89,7 +91,7 @@ export class Bow {
       this.draw = 0.3
       this.onLoose()
     }
-    const prev = new THREE.Vector3()
+    const prev = _prev
     for (const a of this.arrows) {
       if (!a.mesh.visible) continue
       a.age += dt

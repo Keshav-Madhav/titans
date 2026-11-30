@@ -615,6 +615,15 @@ Each phase ends playable. Phases are in PLAN.md §6.
         from the steeper side — the ledge is a soft red band; near views unchanged (A/B, 4 mesas, 3
         distances). Still the land's: the canyons' walls are long smooth curves with no small bays
         (the mesas and the escarpment have them), planar ramps where a canyon crosses a pass.
+        Sound for the giant things in the wind: the Comb's tines an Aeolian harp (six voices in D under
+        the score, each swelling on its own, heard from ~90 m, only when it blows: 0.074 in a gale beside
+        it, 0.015 in a breeze, nothing far off); the Hourglass's broken lip a thin glass whistle and the
+        hiss of sand; the Lantern's hinge creaks now and then in the wind (stick-slip knocks rung through
+        two iron plates; alone, 30 m off, it peaks ~-17 dBFS over the bus's ~-24). Rain under a roof is
+        outside now — quieter and dulled (in the Undercroft it hissed as in the open); under the Thimble's
+        brass it drums (inside, in a storm, the drumming is most of what you hear). Not listened to: by
+        ear, the user's call. Garbage per frame cut where it was plain: birds, motes, wakes, the bow,
+        the dread's watchers, the giants' pose loop, the frame's safety-net state.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

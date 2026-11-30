@@ -103,7 +103,7 @@ import { CLOCKS, Dandelions } from './dandelions'
 import { shellAt, shellGeometry, shellShape } from './shells'
 import { featherVanes, quillGeometry, quillShape, type Feather } from './feathers'
 import { COMB_HALF, combGeometry, combHairPath, combShape } from './comb'
-import { THIMBLE_HALF, THIMBLE_R, THIMBLE_RISE, thimbleDarkGlsl, thimbleGeometry, thimbleO, thimblePin, thimbleShape } from './thimble'
+import { THIMBLE_HALF, THIMBLE_R, THIMBLE_RISE, thimbleDarkGlsl, thimbleGeometry, thimbleInside, thimbleO, thimblePin, thimbleShape } from './thimble'
 import { HOURGLASS_GRAIN, HOURGLASS_HALF, HOURGLASS_RISE, HOURGLASS_W, hourglassGlass, hourglassShape, hourglassSolids } from './hourglass'
 import { SPINDLE_HALF, spindleGeometry, spindleShape, spindleThread } from './spindle'
 import { SNOWSHOE_BINDING, SNOWSHOE_FOOT, SNOWSHOE_W, snowshoeGeometry, snowshoeShape } from './snowshoe'
@@ -600,6 +600,8 @@ let camShelter = 0
 const fluteFind = new THREE.Vector3()
 let fluteRot = 0
 let fluteWait = 8
+/** Seconds to the next chance of the Lantern's hinge creaking in the wind. */
+let lanternWait = 6
 {
   search: for (let a = 0.07; a < 0.36; a += 0.006)
     for (let r = 9250; r < 9850; r += 15)
@@ -1217,6 +1219,10 @@ const _cHand = new THREE.Vector3()
 let cableSaid = false
 /** The last frame whose positions were all numbers (for the safety net's report). */
 let lastGood: Record<string, unknown> = {}
+/** The last good frame's state, kept in one object (rebuilt every frame it was an object and two arrays). */
+const lastGoodNow = { pos: [0, 0, 0], gliding: false, sledding: false, rope: false, climbing: false }
+/** Where an arrow leaves from (scratch). */
+const _bowFrom = new THREE.Vector3()
 let ropeCheck = 0
 let ropeNear = false
 const _cDir = new THREE.Vector3()
@@ -4604,6 +4610,13 @@ let frameCpu = 0
 let qaThrowAt = 0
 let padAt = 0
 
+/** A walking giant's pose, matrices and detail for this frame. */
+function poseGiant(t: Titan, dt: number): void {
+  t.pose(terrain, dt)
+  t.group.updateMatrixWorld(true)
+  t.setLodFor(camera.position)
+}
+
 function frameBody(now: number): void {
   if (qaThrowAt && now > qaThrowAt) {
     qaThrowAt = 0
@@ -4727,11 +4740,9 @@ function frameBody(now: number): void {
   if (Math.abs(camera.position.z - SHORE.waderD) < 9000) stepWader(dt)
   wader.showArmor(Math.hypot(camera.position.x - wader.gait.x, camera.position.z - wader.gait.z) < 3000)
   frozen.update(dt, terrain, camera.position)
-  for (const t of [...farGiants, ...herd.giants, wader]) {
-    t.pose(terrain, dt)
-    t.group.updateMatrixWorld(true)
-    t.setLodFor(camera.position)
-  }
+  for (const t of farGiants) poseGiant(t, dt)
+  for (const t of herd.giants) poseGiant(t, dt)
+  poseGiant(wader, dt)
   for (const t of herd.giants) t.showArmor(Math.hypot(camera.position.x - t.gait.x, camera.position.z - t.gait.z) < 3000)
   leviathans.update(dt)
   striders.update(dt)
@@ -4946,6 +4957,7 @@ function frameBody(now: number): void {
     if (rocks.sdfAt(p.x, p.y + 2, p.z) > 1) for (let h = 4; h <= 50 && !inLog; h += 3) inLog = rocks.sdfAt(p.x, p.y + h, p.z) < 0
     const roof = inHall(p.x, p.z) && p.y < terrain.base.hallTop - 10 ? 1 : inLog ? 0.85 : tallAt(p.x, p.z) > 0.5 ? 0.25 : 0
     sound.enclosed += (roof - sound.enclosed) * Math.min(1, dt * 2)
+    sound.metalRoof = thimbleInside(p.x, p.y + 1.5, p.z)
     // (The rain, by the camera: under a roof over it, the streaks round you stop.)
     {
       const c = camera.position
@@ -4960,6 +4972,21 @@ function frameBody(now: number): void {
       let near = 0
       for (const sh of SHELLS) near = Math.max(near, 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - sh.x, p.z - sh.z), sh.R * 1.2, sh.R * 1.2 + 60))
       sound.shellNote(near, weather.now.wind)
+    }
+    // (The Comb's tines and the Hourglass's broken lip in the wind: heard from ~90 m, loudest beside them.)
+    sound.windPlays(
+      combAt.lengthSq() > 0 ? 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - combAt.x, p.z - combAt.z), COMB_HALF * 0.6, COMB_HALF + 90) : 0,
+      hourglassAt.lengthSq() > 0 ? 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - hourglassAt.x, p.z - hourglassAt.z), 15, 90) : 0,
+      weather.now.wind,
+    )
+    // (The Lantern's hinge in the wind: a creak now and then, heard across the pools.)
+    if (lanternAt.lengthSq() > 0) {
+      lanternWait -= dt
+      if (lanternWait <= 0) {
+        lanternWait = 12 + Math.random() * 30
+        const d = Math.hypot(p.x - lanternAt.x, p.z - lanternAt.z)
+        if (d < 260 && Math.random() < THREE.MathUtils.smoothstep(weather.now.wind, 0.15, 0.6)) sound.hinge(d, weather.now.wind)
+      }
     }
     // (The Flute, in the wind: now and then one low note along the beach — most often when it blows hard,
     // seldom on a still day.)
@@ -5046,7 +5073,7 @@ function frameBody(now: number): void {
     const drawing = has && !climber.active && !cliff.active && !awakening.active && !journal.open && !bag.open && (input.held('Mouse2') || input.held('KeyQ'))
     const loose = has && (input.clicked() || input.pressed('KeyF'))
     camera.getWorldDirection(aimFwd)
-    bow.update(dt, drawing, loose, wanderer.pos.clone().add(new THREE.Vector3(0, 1.45, 0)).addScaledVector(aimFwd, 0.5), camera, arrowHit, pick)
+    bow.update(dt, drawing, loose, _bowFrom.copy(wanderer.pos).setY(wanderer.pos.y + 1.45).addScaledVector(aimFwd, 0.5), camera, arrowHit, pick)
   }
   resonance.update(dt)
   visitClock -= dt
@@ -5310,13 +5337,14 @@ function frameBody(now: number): void {
   { const _t = performance.now(); post.render(dt, sky.sunDir); costNote('render', performance.now() - _t) }
   quality.gpuEnd()
   // (What the last good frame was doing — the console line above says it, to find the cause.)
-  if (Number.isFinite(wanderer.pos.x + wanderer.pos.y + wanderer.pos.z + camera.position.x)) lastGood = { pos: wanderer.pos.toArray().map((v) => Math.round(v)), gliding: wanderer.gliding, sledding: wanderer.sledding, rope: !!cables.ride, climbing: climber.active }
+  if (Number.isFinite(wanderer.pos.x + wanderer.pos.y + wanderer.pos.z + camera.position.x)) { const L = lastGoodNow; L.pos[0] = Math.round(wanderer.pos.x); L.pos[1] = Math.round(wanderer.pos.y); L.pos[2] = Math.round(wanderer.pos.z); L.gliding = wanderer.gliding; L.sledding = wanderer.sledding; L.rope = !!cables.ride; L.climbing = climber.active; lastGood = L }
   // A safety net (the user, 2026-11-07: the whole view pitch black, the HUD drawn, everywhere and after
   // a reload): if the body or the camera has ever gone to an invalid number, everything drawn from it
   // is black. Put the body back on the last safe ground and the camera behind it.
   {
     const c = camera.position, p = wanderer.pos
-    if (![c.x, c.y, c.z, p.x, p.y, p.z, wanderer.vel.x, wanderer.vel.y, wanderer.vel.z, wanderer.yaw, rig.yaw, rig.pitch].every(Number.isFinite)) {
+    // (One sum: NaN or an infinity anywhere makes it not finite — no array built every frame.)
+    if (!Number.isFinite(c.x + c.y + c.z + p.x + p.y + p.z + wanderer.vel.x + wanderer.vel.y + wanderer.vel.z + wanderer.yaw + rig.yaw + rig.pitch)) {
       console.error('titans: an invalid position — set back to safe ground', {
         cam: c.toArray(), pos: p.toArray(), vel: wanderer.vel.toArray(), yaw: wanderer.yaw, rigYaw: rig.yaw, rigPitch: rig.pitch,
         gliding: wanderer.gliding, sledding: wanderer.sledding, swimming: wanderer.swimming, hanging: wanderer.hanging,
@@ -5795,6 +5823,7 @@ const g = {
   hourglassAt,
   combAt,
   thimbleAt,
+  thimbleO,
   thimbleKnot,
   get thimbleRot() {
     return thimbleRot

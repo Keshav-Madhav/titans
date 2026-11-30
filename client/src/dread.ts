@@ -24,6 +24,9 @@ import * as THREE from 'three'
 import { mulberry32, type GaitEvent } from '@titans/shared'
 import { Titan } from './titan'
 
+const _to = new THREE.Vector3()
+const _fwd = new THREE.Vector3()
+
 export type DreadKind = 'stillness' | 'walker' | 'footprints' | 'eyes' | 'deep'
 
 export interface DreadHooks {
@@ -236,8 +239,8 @@ export class Dread {
       this.placeWalker(w, 1100)
       this.walker.pose(terrain as never, dt)
       // Looked at straight on for long, or the fog thins, or three minutes: gone.
-      const to = new THREE.Vector3(this.walker.gait.x - w.player.x, 0, this.walker.gait.z - w.player.z).normalize()
-      const fwd = new THREE.Vector3()
+      const to = _to.set(this.walker.gait.x - w.player.x, 0, this.walker.gait.z - w.player.z).normalize()
+      const fwd = _fwd
       w.camera.getWorldDirection(fwd)
       fwd.y = 0
       fwd.normalize()
@@ -257,12 +260,12 @@ export class Dread {
       }
     } else if (kind === 'eyes') {
       let open = 0
-      const fwd = new THREE.Vector3()
+      const fwd = _fwd
       w.camera.getWorldDirection(fwd)
       for (let i = 0; i < this.eyes.length; i++) {
         const e = this.eyes[i]
         if (!e.visible) continue
-        const to = e.position.clone().sub(w.camera.position).normalize()
+        const to = _to.copy(e.position).sub(w.camera.position).normalize()
         // They open slowly; looked at, they close (and are gone).
         if (to.dot(fwd) > Math.cos(0.09) && this.eyeOpen[i] > 0.5) {
           this.eyeOpen[i] = -1

@@ -128,6 +128,12 @@ export class Sound {
     this.wind()
     this.rustleBed()
     this.shellBed()
+    // The Comb's tines, an Aeolian harp: the long coarse teeth low, the fine ones higher (in D, under the
+    // score), each swelling and fading on its own slow cycle, and the air going through between them.
+    this.combGain = this.harpBed([[146.8, 0.3, 0.061], [220, 0.26, 0.083], [293.7, 0.2, 0.047], [349.2, 0.14, 0.071], [440, 0.1, 0.097], [587.3, 0.06, 0.053]], 420, 1.4, 0.5)
+    // The wind over the Hourglass's broken bulb: thin glass whistling at its lip, as over a bottle, and
+    // the hiss of blown sand on it.
+    this.glassGain = this.harpBed([[1174.7, 0.3, 0.11], [880, 0.12, 0.05], [1760, 0.08, 0.07]], 2600, 0.8, 0.6)
     this.pad()
     this.rainBed()
     this.presenceBed()
@@ -200,9 +206,41 @@ export class Sound {
     lp.frequency.value = 7000
     this.rainGain = ctx.createGain()
     this.rainGain.gain.value = 0
+    this.rainLp = lp
     src.connect(hp).connect(lp).connect(this.rainGain).connect(this.master!)
     src.start()
+    // Rain on metal over you (the Thimble's brass): drops — many small, a few big — rung through the
+    // plate's few bright modes, and the big ones a dull drum through the dome.
+    const sr = ctx.sampleRate
+    const buf = ctx.createBuffer(1, sr * 4, sr)
+    const d = buf.getChannelData(0)
+    for (let n = 0; n < 4 * 650; n++) {
+      const i0 = Math.floor(Math.random() * (d.length - 16))
+      const a = Math.pow(Math.random(), 2.2) * (Math.random() < 0.5 ? 1 : -1)
+      for (let i = 0; i < 12; i++) d[i0 + i] += a * Math.exp(-i / 3)
+    }
+    const drops = ctx.createBufferSource()
+    drops.buffer = buf
+    drops.loop = true
+    this.drumGain = ctx.createGain()
+    this.drumGain.gain.value = 0
+    for (const [type, hz, q, v] of [['bandpass', 2350, 9, 1], ['bandpass', 3650, 11, 0.7], ['bandpass', 5500, 8, 0.4], ['lowpass', 260, 0.7, 0.5]] as const) {
+      const f = ctx.createBiquadFilter()
+      f.type = type
+      f.frequency.value = hz
+      f.Q.value = q
+      const g = ctx.createGain()
+      g.gain.value = v
+      drops.connect(f).connect(g).connect(this.drumGain)
+    }
+    this.drumGain.connect(this.master!)
+    if (this.space) this.drumGain.connect(this.space)
+    drops.start()
   }
+  private rainLp: BiquadFilterNode | null = null
+  private drumGain: GainNode | null = null
+  /** 0 … 1: how far in under metal you are (the Thimble's dome); main sets it each frame. */
+  metalRoof = 0
 
   /**
    * The weather and the world, for the score: how dark (0 … 1), how hard it
@@ -215,7 +253,11 @@ export class Sound {
     this.state = { dark, rain, wind, awe }
     if (!this.ctx) return
     const t = this.ctx.currentTime
-    this.rainGain?.gain.setTargetAtTime(rain * 0.11, t, 2)
+    // (Under a roof the rain is outside: quieter, its hiss dulled — in the Undercroft it hissed as if in
+    // the open; under metal it drums on the roof instead.)
+    this.rainGain?.gain.setTargetAtTime(rain * 0.11 * (1 - 0.7 * this.enclosed), t, 2)
+    this.rainLp?.frequency.setTargetAtTime(7000 - 5200 * this.enclosed, t, 1)
+    this.drumGain?.gain.setTargetAtTime(rain * this.metalRoof * 1.3, t, 1.2)
     this.windGain?.gain.setTargetAtTime(0.03 + wind * 0.07, t, 3)
     // The drone swells under storm and near the colossi.
     this.padGain?.gain.setTargetAtTime(0.08 + dark * 0.05 + awe * 0.09, t, 4)
@@ -1313,6 +1355,65 @@ export class Sound {
     tremolo.connect(gain).connect(this.master!)
   }
 
+  private combGain: GainNode | null = null
+  private glassGain: GainNode | null = null
+  /**
+   * A thing the wind plays (the Comb's tines, the Hourglass's broken lip): sine voices `[hz, level, rate]`,
+   * each swelling and fading on its own slow cycle with a little waver in its pitch, as wind-driven
+   * strings and edges do, over a band of breathy noise. Silent until its gain is raised.
+   */
+  private harpBed(voices: ReadonlyArray<readonly [number, number, number]>, noiseHz: number, noiseQ: number, noiseV: number): GainNode {
+    const ctx = this.ctx!
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    for (const [hz, v, rate] of voices) {
+      const o = ctx.createOscillator()
+      o.type = 'sine'
+      o.frequency.value = hz
+      const g = ctx.createGain()
+      g.gain.value = v * 0.5
+      const swell = ctx.createOscillator()
+      swell.frequency.value = rate
+      const depth = ctx.createGain()
+      depth.gain.value = v * 0.5
+      swell.connect(depth).connect(g.gain)
+      const wob = ctx.createOscillator()
+      wob.frequency.value = rate * 3.1
+      const wd = ctx.createGain()
+      wd.gain.value = hz * 0.003
+      wob.connect(wd).connect(o.frequency)
+      o.connect(g).connect(gain)
+      o.start()
+      swell.start()
+      wob.start()
+    }
+    if (this.noise) {
+      const src = ctx.createBufferSource()
+      src.buffer = this.noise
+      src.loop = true
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.value = noiseHz
+      bp.Q.value = noiseQ
+      const ng = ctx.createGain()
+      ng.gain.value = noiseV
+      src.connect(bp).connect(ng).connect(gain)
+      src.start()
+    }
+    gain.connect(this.master!)
+    return gain
+  }
+
+  /** How near the Comb (`comb`) and the Hourglass (`glass`) you are (0 … 1), and how windy it is: still
+   *  air plays neither. */
+  windPlays(comb: number, glass: number, wind: number): void {
+    if (!this.ctx || !this.combGain || !this.glassGain) return
+    const w = Math.max(0, Math.min(1, (wind - 0.15) / 0.55))
+    const blow = w * w * (3 - 2 * w)
+    this.combGain.gain.setTargetAtTime(Math.max(0, Math.min(1, comb)) * blow * 0.09, this.ctx.currentTime, 1.5)
+    this.glassGain.gain.setTargetAtTime(Math.max(0, Math.min(1, glass)) * blow * 0.035, this.ctx.currentTime, 1.5)
+  }
+
   /** How near a great shell's mouth you are (0 … 1), and how windy it is. */
   shellNote(k: number, wind: number): void {
     if (!this.ctx || !this.shellGain) return
@@ -1369,6 +1470,52 @@ export class Sound {
     src.connect(bp).connect(ng).connect(lp)
     src.start(t.when)
     src.stop(t.when + len + 0.1)
+  }
+
+  /** The Lantern, `d` metres off, its iron hinge leaned on by the wind: one slow creak — the stick and
+   *  slip of rusted metal, a train of small knocks speeding up and slowing, rung through the cage's two
+   *  plates — up to a second and a half. */
+  hinge(d: number, wind: number): void {
+    const t = this.at(d, 0.35 + 0.4 * wind)
+    if (!t) return
+    const ctx = this.ctx!
+    const len = 0.7 + Math.random() * 0.8
+    const sr = ctx.sampleRate
+    const buf = ctx.createBuffer(1, Math.ceil(len * sr), sr)
+    const data = buf.getChannelData(0)
+    // The knocks: their rate rises and falls (the hinge giving, catching, giving), each a 2 ms burst.
+    const r0 = 22 + Math.random() * 14
+    const r1 = r0 * (1.6 + Math.random())
+    let at = 0
+    while (at < len - 0.01) {
+      const u = at / len
+      const env = Math.min(1, u / 0.12) * Math.min(1, (1 - u) / 0.25)
+      const amp = env * (0.55 + 0.45 * Math.random())
+      const i0 = Math.floor(at * sr)
+      for (let i = 0; i < 90 && i0 + i < data.length; i++) data[i0 + i] += amp * (Math.random() * 2 - 1) * Math.exp(-i / 18)
+      const rate = r0 + (r1 - r0) * Math.sin(Math.PI * u)
+      at += (1 / rate) * (0.8 + 0.4 * Math.random())
+    }
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    const g = ctx.createGain()
+    // (The resonances keep little of a 2 ms knock: at 0.5 a creak 30 m off did not lift the bus's peak.)
+    // (2.2 by measure: alone, 30 m off, a creak peaks ~-17 dBFS over the bus's ~-24.)
+    g.gain.value = 2.2 * t.vol
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 2800
+    lp.connect(g).connect(this.master!)
+    for (const [hz, q, v] of [[480 + Math.random() * 80, 7, 1], [1300 + Math.random() * 200, 10, 0.55]] as const) {
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.value = hz
+      bp.Q.value = q
+      const bg = ctx.createGain()
+      bg.gain.value = v * 3
+      src.connect(bp).connect(bg).connect(lp)
+    }
+    src.start(t.when)
   }
 
   /** How much of the Tallgrass is round you (0 … 1), and how windy it is. */

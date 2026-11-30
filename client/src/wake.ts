@@ -4,6 +4,8 @@
 
 import * as THREE from 'three'
 
+const _nightTint = new THREE.Color(0.18, 0.22, 0.3)
+
 const RINGS = 14
 const LIFE = 2.6
 
@@ -61,7 +63,7 @@ export class Wake {
       r.mesh.scale.setScalar(r.mesh.scale.x + dt * r.grow)
       const rm = r.mesh.material as THREE.MeshBasicMaterial
       rm.opacity = 0.5 * (1 - k) * (1 - k) * (1 - 0.55 * this.dark)
-      rm.color.setRGB(0.95, 0.965, 0.96).multiplyScalar(1 - 0.8 * this.dark).lerp(new THREE.Color(0.18, 0.22, 0.3), 0.6 * this.dark)
+      rm.color.setRGB(0.95, 0.965, 0.96).multiplyScalar(1 - 0.8 * this.dark).lerp(_nightTint, 0.6 * this.dark)
       if (r.t >= LIFE) r.mesh.visible = false
     }
   }

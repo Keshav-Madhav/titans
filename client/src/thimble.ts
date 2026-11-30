@@ -124,6 +124,21 @@ export function thimblePin(): { geo: THREE.BufferGeometry; knot: THREE.Vector3 }
 const gl = (v: number) => v.toFixed(3)
 /** Where it lies (x, the axis's y, z, rot), for the dark inside it (atmosphere.ts dark places). */
 export const thimbleO = { x: 0, y: -1e5, z: 0, w: 0 }
+/** How far inside the Thimble a point is (0 out in the open … 1 well in under the dome) — the same test
+ *  as the shade inside, for the rain drumming on the brass over you (audio). */
+export function thimbleInside(x: number, y: number, z: number): number {
+  const tx = x - thimbleO.x
+  const ty = y - thimbleO.y
+  const tz = z - thimbleO.z
+  if (Math.abs(tx) + Math.abs(tz) > LEN + R0 + 4 || Math.abs(ty) > R0 + 2) return 0
+  const c = Math.cos(thimbleO.w)
+  const s = Math.sin(thimbleO.w)
+  const qx = tx * c - tz * s + LEN / 2
+  const qz = tx * s + tz * c
+  const qr = Math.hypot(ty, qz)
+  const ss = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+  return qx > LEN ? 0 : (1 - ss(R1 - WALL * 0.7, R1 - WALL * 0.15, qr)) * ss(0, 3, qx)
+}
 /** Its inside in shade: darker the further in from the mouth (in a storm, the fill light from all round
  *  lit the dome brighter than the open day outside), a little light carried with you. */
 export function thimbleDarkGlsl(u: string): string {
