@@ -438,6 +438,30 @@ export class Titan {
   private readonly fwd = new THREE.Vector3()
   private readonly left = new THREE.Vector3()
   private readonly foot = { x: 0, z: 0, lift: 0 }
+  /**
+   * The land's base height under each foot (as planned, and as sat) and the body point, kept while the
+   * point stays put: (x, z, base) a slot. (Five asks of the land a giant a frame, each a few dozen noise
+   * samples, were the most garbage of a walk in the Grove after the trees' cull — every giant posed every
+   * frame, near or not; qa/cycle7/allocs.mjs, 2026-12-21. A planted foot does not move, and a giant on its
+   * feet sits its feet where it plans them. The base is the seed's alone; the delta — footprints, craters —
+   * is read live, so the ground is the same number as `terrain.heightAt` asked each time.)
+   */
+  private readonly baseAt = new Float64Array(15).fill(NaN)
+  private baseOf: unknown = null
+  private groundAt(terrain: Terrain, slot: number, x: number, z: number): number {
+    const c = this.baseAt
+    if (this.baseOf !== terrain.base) {
+      c.fill(NaN)
+      this.baseOf = terrain.base
+    }
+    const o = slot * 3
+    if (c[o] !== x || c[o + 1] !== z) {
+      c[o] = x
+      c[o + 1] = z
+      c[o + 2] = terrain.base.height(x, z)
+    }
+    return c[o + 2] + terrain.delta.sample(x, z)
+  }
   private readonly tmp = new THREE.Vector3()
   private readonly tmp2 = new THREE.Vector3()
   private breath = 0
@@ -617,12 +641,13 @@ export class Titan {
     let groundSum = 0
     for (const f of [0, 1] as const) {
       g.footPos(f, this.foot)
-      const gy = terrain.heightAt(this.foot.x, this.foot.z)
+      const gy = this.groundAt(terrain, f * 2, this.foot.x, this.foot.z)
       groundSum += gy
       // Sitting, the feet come forward and flat.
       const fx = this.foot.x + this.fwd.x * 0.3 * H * rb
       const fz = this.foot.z + this.fwd.z * 0.3 * H * rb
-      J.ankle[f].set(fx, terrain.heightAt(fx, fz) + ankleUp + this.foot.lift * (1 - rb), fz)
+      const sat = fx === this.foot.x && fz === this.foot.z ? gy : this.groundAt(terrain, f * 2 + 1, fx, fz)
+      J.ankle[f].set(fx, sat + ankleUp + this.foot.lift * (1 - rb), fz)
     }
 
     // Pelvis: over the body point, swaying toward the stance foot, bobbing
@@ -630,7 +655,7 @@ export class Titan {
     const stance = g.isSwinging ? (g.swingFoot === 0 ? 1 : 0) : -1
     const swayAmt = stance < 0 ? 0 : (stance === 0 ? 1 : -1) * 0.022 * H * Math.sin(Math.PI * g.phase)
     const bob = g.isSwinging ? 0.012 * H * Math.sin(Math.PI * g.phase) : 0
-    const groundBody = Math.max(groundSum / 2, terrain.heightAt(g.x, g.z) - 0.05 * H)
+    const groundBody = Math.max(groundSum / 2, this.groundAt(terrain, 4, g.x, g.z) - 0.05 * H)
     this.pelvis
       .set(g.x, groundBody + (b.hipHeight * 0.985 + bob) * (1 - rb) + 0.075 * H * rb, g.z)
       .addScaledVector(this.left, swayAmt * (1 - rb))

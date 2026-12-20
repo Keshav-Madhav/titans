@@ -889,6 +889,9 @@ export class Rocks {
 
   /** Is (x, z) under or inside a formation's footprint (plants keep off)? */
   occupies(x: number, z: number): boolean {
+    // (The ground here asked once, not once a formation near: the same number each time — ~33 MB of
+    // garbage in 15 s walking the Grove, the wood asking for every plant it places; 2026-12-21.)
+    let gy = NaN
     for (const f of this.cellOf(x, z)) {
       if (f.float) continue
       // Cheap reject, then the field itself near the ground.
@@ -896,7 +899,9 @@ export class Rocks {
       if (!f.always && Math.hypot(f.x - x, f.z - z) < Math.max(f.hx, f.hz) * 0.75) return true
       // (A fallen giant keeps the wood off it by more: the crowns of trees beside it hung over and
       // read as trees growing through the trunk.)
-      if (f.always && this.sdf(f, x, this.terrain.heightAt(x, z) + 2, z) < (f.kind === 'log' ? 16 : 3)) return true
+      if (!f.always) continue
+      if (gy !== gy) gy = this.terrain.heightAt(x, z)
+      if (this.sdf(f, x, gy + 2, z) < (f.kind === 'log' ? 16 : 3)) return true
     }
     return false
   }
