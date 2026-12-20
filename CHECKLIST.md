@@ -658,6 +658,11 @@ Each phase ends playable. Phases are in PLAN.md §6.
         down the rock face beside you (the 1 m triangles crossing it stand 60-70°, under the desert's rock line);
         the near ground's vertices in the desert now read the drop two cells out, so the lip is rock — a clean
         rim, the wall red rock; dunes unchanged (A/B, the same spots).
+        Golden-hour and night tours (seeds 62, 63): at sunrise and sunset the far ranges stood as a pale band
+        against a dark sky, a negative (the air's one colour, set dark against the glow toward the sun, was
+        paler than the sky away from it). The air now darkens away from the sun while the sun is within a few
+        degrees of the horizon (up to 65 %): the ranges dark against the dawn; toward the sun, and by full
+        day or night, as before.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
