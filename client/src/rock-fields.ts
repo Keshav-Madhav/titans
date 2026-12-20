@@ -822,17 +822,22 @@ function colossus(kind: ColossusKind, rand: () => number, n: Noise2): Shape {
     tips.push(end)
   }
   tips.push([lean * h, h * 1.05, 0])
+  // (The roots and limbs as flat numbers, read by index: destructured from arrays in the field, each sample
+  // left iterators on the heap — the giant trees' field was the most garbage of a walk in the Grove, ~9 MB a
+  // second, asked by the camera, the body and the grapple; qa/cycle7/allocs.mjs, 2026-12-21. The same numbers.)
+  const RA = Float64Array.from(rootArcs.flat())
+  const LM = Float64Array.from(limbs.flatMap((l) => [l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2], l.r]))
   return {
     field: (x, y, z) => {
       const k = Math.max(0, Math.min(1, y / h))
       const cx = x - lean * y + Math.sin(y * 0.012 + twist) * 6
       let d = Math.hypot(cx, z) - r * (1.7 - 0.95 * k)
       d = Math.max(d, y - h * 1.02, -y - 10)
-      for (const [x0, y0, z0, x1, y1, z1, x2, y2, z2, rr] of rootArcs) {
-        d = smin(d, capsule(x, y, z, x0, y0, z0, x1, y1, z1, rr * 1.2), r * 0.7)
-        d = smin(d, capsule(x, y, z, x1, y1, z1, x2, y2, z2, rr * 0.8), r * 0.5)
+      for (let i = 0; i < RA.length; i += 10) {
+        d = smin(d, capsule(x, y, z, RA[i], RA[i + 1], RA[i + 2], RA[i + 3], RA[i + 4], RA[i + 5], RA[i + 9] * 1.2), r * 0.7)
+        d = smin(d, capsule(x, y, z, RA[i + 3], RA[i + 4], RA[i + 5], RA[i + 6], RA[i + 7], RA[i + 8], RA[i + 9] * 0.8), r * 0.5)
       }
-      for (const l of limbs) d = smin(d, capsule(x, y, z, l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2], l.r), r * 0.5)
+      for (let j = 0; j < LM.length; j += 7) d = smin(d, capsule(x, y, z, LM[j], LM[j + 1], LM[j + 2], LM[j + 3], LM[j + 4], LM[j + 5], LM[j + 6]), r * 0.5)
       // Bark: deep twisting furrows, and knots.
       const furrow = Math.sin(Math.atan2(z, cx) * 18 + y * 0.04 + n(x * 0.04, z * 0.04) * 3) * 1.6
       return d + furrow + wear(x, y, z, 1.2)
