@@ -652,6 +652,12 @@ Each phase ends playable. Phases are in PLAN.md §6.
         Gates: all 61 pass (dismount and awakening once each on a rerun: a giant's foot under the landing, the
         Mac asleep mid-gate). Run one gate at a time, only with the load under 8 and on the charger (the user,
         2026-12-03/04: "youre killing the laptop"; off grid, the battery must last).
+        2026-12-20: the Grove sprint now 1 frame over 33 ms (99th percentile 16.8 ms). Lowest vs High, same
+        views: Grove triangles −71 %, draws −19 %; Green −59 %, −15 % (the far forest's crown tiles, 31 draws
+        from the Green, the next draw-call lever). A fresh tour (seed 61): a desert cliff's lip hung sand teeth
+        down the rock face beside you (the 1 m triangles crossing it stand 60-70°, under the desert's rock line);
+        the near ground's vertices in the desert now read the drop two cells out, so the lip is rock — a clean
+        rim, the wall red rock; dunes unchanged (A/B, the same spots).
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

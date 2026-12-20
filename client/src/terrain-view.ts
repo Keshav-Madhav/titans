@@ -591,10 +591,23 @@ export class TerrainView {
         // off, the material now leaves it to these weights. 2026-11-30.)
         // (The Dune Sea's only: elsewhere rock starts at ~33°, which the plain slope finds; taken everywhere,
         // a steep grass hill at the desert's edge came out one dark red slab.)
+        // (And near, on the 1-2 m grid, the same: at a cliff's lip the triangles that cross it stand 60-70°,
+        // under the desert's rock line, and each came out a hard tooth of sand hanging down the rock face
+        // beside you — tour 1220 spot 1. Here the lip's own vertex reads the drop and is rock: a rocky rim a
+        // metre wide, the teeth gone into it.)
+        // (Two cells out as well, as a slope over the two: the lip's own vertex stands on the flat top, a
+        // metre short of the drop, and read flat — the teeth only softened. A dune's slip face drops ~2 m in 3.)
         let nyL = ny
-        if (step >= 4) {
-          const sx = Math.max(Math.abs(H[hi - 1] - h), Math.abs(H[hi + 1] - h))
-          const sz = Math.max(Math.abs(H[hi - H_ROW] - h), Math.abs(H[hi + H_ROW] - h))
+        {
+          let sx = Math.max(Math.abs(H[hi - 1] - h), Math.abs(H[hi + 1] - h))
+          let sz = Math.max(Math.abs(H[hi - H_ROW] - h), Math.abs(H[hi + H_ROW] - h))
+          // (Near only: on an 8 m grid two cells would paint a rim 16 m wide.)
+          if (step <= 2) {
+            if (i >= 1) sx = Math.max(sx, Math.abs(H[hi - 2] - h) * 0.5)
+            if (i + 3 < H_ROW) sx = Math.max(sx, Math.abs(H[hi + 2] - h) * 0.5)
+            if (j >= 1) sz = Math.max(sz, Math.abs(H[hi - 2 * H_ROW] - h) * 0.5)
+            if (j + 3 < H_ROW) sz = Math.max(sz, Math.abs(H[hi + 2 * H_ROW] - h) * 0.5)
+          }
           nyL = Math.min(ny, step / Math.sqrt(sx * sx + sz * sz + step * step))
         }
         this.shade(C, SA, SB, v, x, z, h, ny, D[hi], nyL)
