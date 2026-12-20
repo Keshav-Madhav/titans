@@ -5146,7 +5146,14 @@ function frameBody(now: number): void {
     if (rocks.sdfAt(p.x, p.y + 2, p.z) > 1) for (let h = 4; h <= 50 && !inLog; h += 3) inLog = rocks.sdfAt(p.x, p.y + h, p.z) < 0
     const roof = inHall(p.x, p.z) && p.y < terrain.base.hallTop - 10 ? 1 : inLog ? 0.85 : tallAt(p.x, p.z) > 0.5 ? 0.25 : 0
     sound.enclosed += (roof - sound.enclosed) * Math.min(1, dt * 2)
-    sound.metalRoof = thimbleInside(p.x, p.y + 1.5, p.z)
+    // (And rain on the Spoon's silver, round you on it or beside it — the same drops on metal, lighter: an
+    // open bowl, not a dome over your head. On it, more.)
+    let spoonRain = 0
+    if (spoonAt.lengthSq() > 0) {
+      const d = Math.hypot(p.x - spoonAt.x, p.z - spoonAt.z)
+      spoonRain = (onMetal ? 0.6 : 0.4) * (1 - THREE.MathUtils.smoothstep(d, SPOON_HALF * 0.7, SPOON_HALF * 1.4))
+    }
+    sound.metalRoof = Math.max(thimbleInside(p.x, p.y + 1.5, p.z), spoonRain)
     // (The rain, by the camera: under a roof over it, the streaks round you stop.)
     {
       const c = camera.position
