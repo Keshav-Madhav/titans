@@ -16,7 +16,7 @@
 
 import * as THREE from 'three'
 import { withInside } from './shell'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { DROWNED_AT, mulberry32, SHORE, SPREAD, type Terrain } from '@titans/shared'
 import { LAYER } from './terrain-material'
 import type { Formation, Rocks } from './rocks'
@@ -43,10 +43,15 @@ const box = (x: number, y: number, z: number, bx: number, by: number, bz: number
 /** A box geometry from its centre and half extents. */
 const block = (cx: number, cy: number, cz: number, bx: number, by: number, bz: number, seg = 1) => new THREE.BoxGeometry(bx * 2, by * 2, bz * 2, seg, seg, seg).translate(cx, cy, cz)
 
+// (Indexed: the parts made non-indexed to merge were ~5x the vertices — the statues and the Colonnade were
+// tens of MB of vertex data. Joined only where every attribute is equal, each triangle shades as before.)
 function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!
-  g.deleteAttribute('uv')
-  return g
+  return mergeGeometries(
+    parts.map((p) => {
+      if (p.getAttribute('uv')) p.deleteAttribute('uv')
+      return p.index ? p : mergeVertices(p)
+    }),
+  )!
 }
 
 /** A fluted column of radius r and height h, with a plinth; `broken` leaves a jagged top instead of a capital. */

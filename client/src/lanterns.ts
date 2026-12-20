@@ -11,6 +11,7 @@
 // not lit).
 
 import * as THREE from 'three'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32, type Terrain } from '@titans/shared'
 import { weatheredStone } from './weathered-stone'
 import { carvedStone } from './spots'
@@ -133,7 +134,8 @@ function lampGeometry(seed: number): { geo: THREE.BufferGeometry; flameY: number
     p.deleteAttribute('uv')
     if (!p.getAttribute('normal')) p.computeVertexNormals()
   }
-  const geo = mergeAll(parts)
+  // (Indexed: every post on every path a copy of it — non-indexed, each path's stonework was ~5x the vertices.)
+  const geo = mergeVertices(mergeAll(parts))
   return { geo, flameY: 1.56 }
 }
 
@@ -237,7 +239,7 @@ export class Lanterns {
       this.group.add(slab)
       // The stonework, one formation: drawn as the land's stone is, and solid (you can stand on a
       // lamp's cap, on the slab).
-      const merged = mergeAll(posts.map((m) => geo.clone().applyMatrix4(m)))
+      const merged = mergeGeometries(posts.map((m) => geo.clone().applyMatrix4(m)))!
       let hx = 0, hz = 0, y0 = Infinity, y1 = -Infinity
       for (const [bx, by, bz, , bh] of boxes) {
         hx = Math.max(hx, Math.abs(bx) + 1); hz = Math.max(hz, Math.abs(bz) + 1); y0 = Math.min(y0, by); y1 = Math.max(y1, by + bh)

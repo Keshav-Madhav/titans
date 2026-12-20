@@ -683,6 +683,11 @@ Each phase ends playable. Phases are in PLAN.md §6.
         Metal underfoot: on any of the four metal giants (Thimble, Ring, Lantern, Spoon) your steps and
         landings carry a dull low ring under the stone step (a plate's off-tune partials, a few tenths of a
         second, each step a little different); they were stone.
+        Geometry: 72.6 MB of the world's 246.5 MB was drawn non-indexed, mostly copies of the same vertex (a
+        sleeping giant's shrine 185k vertices, 6.5 MB; the giants' plates; the statues, the Colonnade, the
+        Undercroft, the lantern paths, the Comb, the Hourglass). Indexed where every attribute is equal — each
+        triangle shades as before (21 views before/after; the Comb's facets kept by joining after its normals):
+        215.8 MB, 31 MB less. The Spoon indexed too: smooth metal, 45,528 vertices to 8,278.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

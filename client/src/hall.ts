@@ -9,7 +9,7 @@
 // The pit is cut in the base terrain (shared HALL); this builds the stone.
 
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { HALL, mulberry32, type Terrain } from '@titans/shared'
 import { LAYER } from './terrain-material'
 import type { Rocks } from './rocks'
@@ -108,8 +108,13 @@ export class Undercroft {
       if (open(Math.round(cx / TILE) * TILE + TILE / 2, Math.round(cz / TILE) * TILE + TILE / 2)) continue
       parts.push(block(cx, 1.5, cz, 1.5 + rand() * 1.5, 0.6 + rand() * 0.6, 1.2 + rand()).rotateY(rand()).translate(0, 0, 0))
     }
-    const geo = mergeGeometries(parts.map((p) => p.toNonIndexed()))!
-    geo.deleteAttribute('uv')
+    // (Indexed, each block as it was: non-indexed it was twice the vertices for the same stone.)
+    const geo = mergeGeometries(
+      parts.map((p) => {
+        if (p.getAttribute('uv')) p.deleteAttribute('uv')
+        return p.index ? p : mergeVertices(p)
+      }),
+    )!
 
     // Each hole as a box (centre x, z, half x, z), reaching 3 m out past the roof where it meets the edge.
     const holeBoxes = holes.map(([cx, cz]) => {

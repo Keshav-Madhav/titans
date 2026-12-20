@@ -12,7 +12,7 @@
 
 import * as THREE from 'three'
 import { weatheredStone } from './weathered-stone'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32 } from '@titans/shared'
 import { LAYER, type TerrainTextures } from './terrain-material'
 import type { LumpSurface } from './titan'
@@ -189,7 +189,8 @@ function plate(L: LumpSurface, spec: PlateSpec, H: number, mirror: number, seed:
     g.setIndex(index)
     g.computeVertexNormals()
   }
-  return g.toNonIndexed()
+  // (Kept indexed: made non-indexed it was ~6x the vertices for the same smooth plate.)
+  return g
 }
 
 /** Strands of fur on a canvas: long, thin, curling a little, dark at the root, pale at the tip. */
@@ -439,7 +440,7 @@ export function armorFor(key: string, shape: string, lumps: LumpSurface[], H: nu
       const h = (5 + rand() * 13) * S
       const g = new THREE.CylinderGeometry(2.6 * S, 3 * S, h, 14, 2).translate(top.x + cx * S, top.y + 3.5 * S + h / 2, top.z + cz * S)
       stumps.push({ c: new THREE.Vector3(top.x + cx * S, top.y + 3.5 * S + h / 2, top.z + cz * S), r: new THREE.Vector3(2.9 * S, h / 2, 2.9 * S) })
-      parts.push(g.toNonIndexed())
+      parts.push(g)
       if (rand() < 0.5) {
         const ry = rand() * 3
         const bx = top.x + (cx + (rand() - 0.5) * 12) * S
@@ -453,8 +454,14 @@ export function armorFor(key: string, shape: string, lumps: LumpSurface[], H: nu
     // stump become blocks of the torso — climbed onto, stood on, kept out of — squarer than the body's.
     lumps.push({ c: new THREE.Vector3(top.x, top.y + 1.5 * S, top.z), r: new THREE.Vector3(23 * S, 2 * S, 17 * S), bulge: boxBulge(8), p: 8 })
     for (const st of stumps) lumps.push({ c: st.c, r: st.r, bulge: boxBulge(5), p: 5 })
-    const shrine = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!
-    shrine.deleteAttribute('uv')
+    // (Indexed, each stone as it was: non-indexed, a sleeping giant's shrine was ~185k vertices, 6 MB — the
+    // biggest single geometry in the world.)
+    const shrine = mergeGeometries(
+      parts.map((g) => {
+        if (g.getAttribute('uv')) g.deleteAttribute('uv')
+        return g.index ? g : mergeVertices(g)
+      }),
+    )!
     shrine.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(shrine.getAttribute('position').count * 3).fill(0.9), 3))
     const sm = new THREE.Mesh(shrine, materials.get(mk))
     sm.castShadow = true

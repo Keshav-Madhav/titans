@@ -10,7 +10,7 @@
 // the broken one's but for the break, and the sand in each.
 
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Shape } from './rock-fields'
 
 /** Half its length (cap to cap), the caps' radius and half-thickness; the posts' ring and radius. */
@@ -65,7 +65,9 @@ export function hourglassSolids(): { geo: THREE.BufferGeometry; postsFrom: numbe
     caps.push(tiltUp(new THREE.TorusGeometry(CAPR - 0.4, 0.45, 8, 40).rotateX(Math.PI / 2)).translate(s * (HALF - CAPT * 2 - 0.1), 0, 0))
     caps.push(tiltUp(new THREE.CylinderGeometry(3.4, 3.8, 0.8, 24)).translate(s * (HALF - CAPT * 2 - 0.4), 0, 0))
   }
-  const capG = mergeGeometries(caps.map((g) => g.toNonIndexed()).map((g) => (g.deleteAttribute('uv'), g)))!
+  // (Each part indexed, its own normals kept — it shades as before with a quarter of the vertices; the parts
+  // stay in order, so postsFrom/sandFrom still mark where each begins.)
+  const capG = mergeVertices(mergeGeometries(caps.map((g) => g.toNonIndexed()).map((g) => (g.deleteAttribute('uv'), g)))!)
   const postsFrom = capG.getAttribute('position').count
   const posts: THREE.BufferGeometry[] = []
   for (const a of POST_ANGLES) {
@@ -80,7 +82,7 @@ export function hourglassSolids(): { geo: THREE.BufferGeometry; postsFrom: numbe
   }
   // The fourth, snapped: a splintered stub left on the −x cap.
   posts.push(tiltUp(new THREE.CylinderGeometry(POST * 0.7, POST * 1.3, 3.2, 8, 1)).translate(-GX + 1.6, Math.cos(SNAPPED) * PR, Math.sin(SNAPPED) * PR))
-  const postG = mergeGeometries(posts.map((g) => g.toNonIndexed()).map((g) => (g.deleteAttribute('uv'), g)))!
+  const postG = mergeVertices(mergeGeometries(posts.map((g) => g.toNonIndexed()).map((g) => (g.deleteAttribute('uv'), g)))!)
   const sandFrom = postsFrom + postG.getAttribute('position').count
   // The sand: a surface across each bulb at its level, clipped to the glass.
   const sand: number[] = []
@@ -103,9 +105,10 @@ export function hourglassSolids(): { geo: THREE.BufferGeometry; postsFrom: numbe
       if (!a || !b || !c || !d) continue
       sand.push(...a, ...c, ...b, ...a, ...d, ...c)
     }
-  const sandG = new THREE.BufferGeometry()
+  let sandG = new THREE.BufferGeometry()
   sandG.setAttribute('position', new THREE.Float32BufferAttribute(sand, 3))
   sandG.computeVertexNormals()
+  sandG = mergeVertices(sandG)
   // (Each part keeps its own smooth normals: recomputed over the merged, non-indexed whole they came out
   // flat — faceted caps and posts.)
   const geo = mergeGeometries([capG, postG, sandG])!
@@ -140,7 +143,8 @@ export function hourglassGlass(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(keepN, 3))
-  return g
+  // (Indexed again once the break is cut: the same triangles, a fifth of the vertices.)
+  return mergeVertices(g)
 }
 
 /** Signed distance (local, lying: the axis is y 0; negative inside). */

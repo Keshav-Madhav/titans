@@ -39,6 +39,10 @@ await page.waitForTimeout(900) // the loading veil fades for 0.8 s
 
 /** Let the world settle after moving the camera: wait for chunk builds to finish. */
 async function settle(extraFrames = 30) {
+  // (Two frames first: asked at once after a camera move, settled() still answered for the old spot, and a
+  // shot under load caught the land unbuilt — the far ground's big slanted triangles, trees in the air above
+  // it; colossus-colonnade, 2026-12-20.)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await page.waitForFunction(() => window.__g.terrainView.settled(), null, { timeout: 60000 })
   await page.evaluate((n) => new Promise((r) => {
     let k = 0

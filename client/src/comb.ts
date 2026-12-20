@@ -8,7 +8,7 @@
 // tinted to horn; the hair a tube of its own. One field for standing, climbing and the grapple.
 
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Shape } from './rock-fields'
 
 /** The spine: length, height above the turf (more of it sunk), thickness. */
@@ -86,7 +86,8 @@ export function combGeometry(): THREE.BufferGeometry {
   const geo = mergeGeometries(parts.map((g) => (g.deleteAttribute('uv'), g)))!
   geo.applyMatrix4(TILTED)
   geo.computeVertexNormals()
-  return geo
+  // (Its facets as they were — the normals made per face first — then indexed: a third of the vertices.)
+  return mergeVertices(geo)
 }
 
 /** Signed distance (local; the turf at y 0; negative inside). */
