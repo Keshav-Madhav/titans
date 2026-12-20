@@ -12,7 +12,7 @@
 const SPEED_OF_SOUND = 343
 
 /** What you are walking on (for your footsteps). */
-export type Surface = 'grass' | 'stone' | 'sand' | 'snow' | 'mud' | 'water'
+export type Surface = 'grass' | 'stone' | 'metal' | 'sand' | 'snow' | 'mud' | 'water'
 
 /** UI sounds: a panel (bag, journal, map, pause) opening or closing, a page, a tick, a button. */
 export type UiSound = 'open' | 'close' | 'tick' | 'page' | 'bag-open' | 'bag-close' | 'book-open' | 'book-close' | 'map-open' | 'map-close' | 'hover' | 'press' | 'toggle' | 'denied'
@@ -1628,6 +1628,33 @@ export class Sound {
     src.stop(when + attack + len + 0.05)
   }
 
+  /**
+   * A footfall on one of the giants' metal things: a slab of it metres thick, so not a clang — a dull, low
+   * ring under the step, a few out-of-tune partials (a plate's, not a bell's) dying in a few tenths of a
+   * second, each step a little off the last. `pace` 0 … 1: a run rings a little brighter.
+   */
+  private ring(when: number, vol: number, pace: number): void {
+    const ctx = this.ctx!
+    const base = 150 * (0.92 + Math.random() * 0.16) * (1 + 0.1 * pace)
+    const parts: [number, number, number][] = [
+      [1, 1, 0.42],
+      [2.32, 0.55, 0.3],
+      [4.25, 0.3, 0.2],
+      [6.63, 0.16, 0.12],
+    ]
+    for (const [mul, amp, len] of parts) {
+      const o = ctx.createOscillator()
+      o.frequency.value = base * mul
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, when)
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * amp), when + 0.004)
+      g.gain.exponentialRampToValueAtTime(0.0001, when + len)
+      o.connect(g).connect(this.master!)
+      o.start(when)
+      o.stop(when + len + 0.05)
+    }
+  }
+
   /** A soft low knock under a step or a landing (the body's weight). */
   private thump(when: number, vol: number, freq: number, len: number): void {
     const ctx = this.ctx!
@@ -1652,6 +1679,7 @@ export class Sound {
     const rec: Partial<Record<Surface, [string, number, number]>> = {
       grass: ['step-grass', 0.3, 1],
       stone: ['step-stone', 0.26, 1],
+      metal: ['step-stone', 0.2, 1.1],
       sand: ['step-soft', 0.34, 0.85],
       snow: ['step-snow', 0.3, 1],
       mud: ['step-soft', 0.3, 0.72],
@@ -1661,6 +1689,7 @@ export class Sound {
       // (Mud keeps its wet suck under the step; sand its hiss.)
       if (surface === 'mud') this.hit(t + 0.05, v * 0.35, 'bandpass', 1400, 3, 0.01, 0.07)
       if (surface === 'sand') this.hit(t + 0.01, v * 0.4, 'lowpass', 1700, 0.6, 0.014, 0.13)
+      if (surface === 'metal') this.ring(t + 0.004, v * 0.32, pace)
       return
     }
     switch (surface) {
@@ -1673,6 +1702,11 @@ export class Sound {
         this.hit(t, v * 1.1, 'bandpass', 2400, 2.2, 0.002, 0.035)
         this.hit(t + 0.006, v * 0.5, 'highpass', 5200, 0.8, 0.002, 0.03)
         this.thump(t, v * 0.8, 170, 0.07)
+        break
+      case 'metal':
+        this.hit(t, v * 0.9, 'bandpass', 2900, 2.6, 0.002, 0.03)
+        this.thump(t, v * 0.7, 190, 0.06)
+        this.ring(t + 0.004, v * 0.32, pace)
         break
       case 'sand':
       case 'snow':
@@ -1698,12 +1732,14 @@ export class Sound {
     const v = 0.08 + 0.22 * hard
     if (surface !== 'water') {
       // The body coming down (recorded), the feet a beat ahead of it.
-      this.sample(hard > 0.45 ? 'land-heavy' : 'land-soft', 0.25 + 0.45 * hard, surface === 'stone' ? 1.08 : 0.95)
-      this.sample(surface === 'stone' ? 'step-stone' : surface === 'snow' ? 'step-snow' : surface === 'grass' ? 'step-grass' : 'step-soft', 0.3 + 0.2 * hard, 0.9, 0)
+      const hardFloor = surface === 'stone' || surface === 'metal'
+      this.sample(hard > 0.45 ? 'land-heavy' : 'land-soft', 0.25 + 0.45 * hard, hardFloor ? 1.08 : 0.95)
+      this.sample(hardFloor ? 'step-stone' : surface === 'snow' ? 'step-snow' : surface === 'grass' ? 'step-grass' : 'step-soft', 0.3 + 0.2 * hard, 0.9, 0)
+      if (surface === 'metal') this.ring(t + 0.01, v * 0.3, 1)
       this.sample('cloth', 0.12 + 0.1 * hard, 1, 0.08)
     }
-    this.thump(t, v, surface === 'stone' ? 140 : 95, 0.12 + hard * 0.12)
-    this.hit(t, v * 0.8, surface === 'water' ? 'bandpass' : 'lowpass', surface === 'water' ? 900 : surface === 'stone' ? 2600 : 1500, 0.8, 0.006, 0.12 + hard * 0.15)
+    this.thump(t, v, surface === 'stone' || surface === 'metal' ? 140 : 95, 0.12 + hard * 0.12)
+    this.hit(t, v * 0.8, surface === 'water' ? 'bandpass' : 'lowpass', surface === 'water' ? 900 : surface === 'stone' || surface === 'metal' ? 2600 : 1500, 0.8, 0.006, 0.12 + hard * 0.15)
     // …and the cloak settling after you.
     this.hit(t + 0.08, v * 0.25, 'bandpass', 1900, 0.9, 0.04, 0.22)
   }

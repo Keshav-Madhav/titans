@@ -669,6 +669,20 @@ Each phase ends playable. Phases are in PLAN.md §6.
         matching the Lowest's lower resolution. (The CPU copies stay: a lost GPU context — a driver reset, a
         phone backgrounding the tab — comes back today, tested with WEBGL_lose_context: white while lost, then
         the game running again, three re-uploading the layers from those copies.)
+        The Spoon (the Green, 2026-12-20): a giant's silver spoon gone dark with tarnish, lying as a spoon lies
+        on a table — 78 m, its bowl 26 by 20 m with the rain of years standing in it, its handle a ramp from the
+        grass to the rim 4.5 m up, pointing at the Sentinel. Its own mesh and a metal material (in the rock
+        material it came out stone: mossy green, then chalk-white); one field for standing, climbing and the
+        grapple. It lies on a plane fitted to the Green's swell (≤ 8°, the turf within 1.2 m of it: flat to
+        0.8 m over 60 m, 7 spots of 894 were), its pond level whatever the tilt, water you swim in (waterAt),
+        rippled and roughened by rain as the lakes are (it had no uv: a perfect mirror, the sun in it under
+        storm cloud). A drop of amber with a bee in it at the water's edge. Inside the bowl a reflection going
+        down meets more bowl, not the ground below the sky map's horizon (from the rim the near inner wall was a
+        black band). Its handle's first metre dips down the inner wall (level, its end stood 0.66 m proud: a pale
+        block on the far rim). Played: up the handle 0 → 4.5 m, into the pond swimming, found, the amber taken.
+        Metal underfoot: on any of the four metal giants (Thimble, Ring, Lantern, Spoon) your steps and
+        landings carry a dull low ring under the stone step (a plate's off-tune partials, a few tenths of a
+        second, each step a little different); they were stone.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

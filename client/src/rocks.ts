@@ -783,10 +783,14 @@ export class Rocks {
    * between `y + reach` and `y - drop` (null if none): a ledge, an arch's
    * top, a cave floor.
    */
+  /** Which of them the last floorAt() found the floor on (for what your feet sound like). */
+  floorFrom: Formation | null = null
+
   floorAt(x: number, y: number, z: number, reach = 0.6, drop = 3): number | null {
     // The highest floor of any of them (it returned the first found: a giant tree's bark bulging
     // 1.5 m under a stone slab set against it was "the floor", and you fell through the slab).
     let best: number | null = null
+    this.floorFrom = null
     for (const f of this.near(x, z, 2)) {
       if (this.sdf(f, x, y + reach, z) < 0) continue // our head is in rock: not a floor
       for (let t = reach; t >= -drop; t -= 0.2) {
@@ -800,7 +804,10 @@ export class Rocks {
             if (this.sdf(f, x, m, z) < 0) lo = m
             else hi = m
           }
-          if (best === null || hi > best) best = hi
+          if (best === null || hi > best) {
+            best = hi
+            this.floorFrom = f
+          }
           break
         }
       }

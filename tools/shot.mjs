@@ -1931,6 +1931,9 @@ const scenes = {
   // Discovery: walking up to places finds them; the card rises; the journal lists them.
   async discover() {
     await page.evaluate(() => window.__g.weather.set('breaking', true))
+    // The Green, found where you wake (a place check every 0.5 s from ready; teleported away before the first,
+    // it never was — a race lost under load, 2026-12-20).
+    await page.waitForFunction(() => window.__g.finds.has('green'), null, { timeout: 15000 })
     const start = await page.evaluate(() => window.__g.finds.count)
     // To the Sentinel's feet.
     await page.evaluate(() => {

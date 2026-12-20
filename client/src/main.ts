@@ -104,6 +104,7 @@ import { CLOCKS, Dandelions } from './dandelions'
 import { shellAt, shellGeometry, shellShape } from './shells'
 import { featherVanes, quillGeometry, quillShape, type Feather } from './feathers'
 import { COMB_HALF, combGeometry, combHairPath, combShape } from './comb'
+import { SPOON_HALF, SPOON_WIDTH, spoonFindAt, spoonMesh, spoonShape, spoonTilt, spoonWater, spoonWaterLevel } from './spoon'
 import { THIMBLE_HALF, THIMBLE_R, THIMBLE_RISE, thimbleDarkGlsl, thimbleGeometry, thimbleInside, thimbleO, thimblePin, thimbleShape } from './thimble'
 import { HOURGLASS_GRAIN, HOURGLASS_HALF, HOURGLASS_RISE, HOURGLASS_W, hourglassGlass, hourglassShape, hourglassSolids } from './hourglass'
 import { SPINDLE_HALF, spindleGeometry, spindleShape, spindleThread } from './spindle'
@@ -786,6 +787,119 @@ let combRot = 0
     break
   }
 }
+// The Spoon (spoon.ts): on the Green, a giant's silver spoon gone dark with tarnish, lying as a spoon lies on a
+// table — its bowl on the turf with the rain of years standing in it, its handle a ramp down to the grass. Far
+// from the Comb (one thing to an area), on ground level enough for all 60 m of it.
+const spoonAt = new THREE.Vector3()
+const spoonFind = new THREE.Vector3()
+/** Standing on one of the giants' metal things (for your footsteps): set with wanderer.onStone. */
+let onMetal = false
+/** The rain standing in the Spoon's bowl, for swimming (waterAt): its outline in the world and its level. */
+let spoonPool: { x: number; z: number; r: number; level: number; poly: Float32Array } | null = null
+let spoonPond: THREE.MeshStandardMaterial | null = null
+{
+  const far = [...colossi.places.values()]
+  const sr = mulberry32(0x5900)
+  for (let tries = 0; tries < 2400; tries++) {
+    const r = 700 + sr() * 2800
+    const a = sr() * Math.PI * 2
+    const x = Math.sin(a) * r
+    const z = Math.cos(a) * r
+    if (terrain.base.regions.name(x, z) !== 'valley' || far.some((p) => Math.hypot(p.x - x, p.z - z) < 400) || Math.hypot(x - CAMP.x, z - CAMP.z) < 300) continue
+    if (combAt.lengthSq() > 0 && Math.hypot(x - combAt.x, z - combAt.z) < 1000) continue
+    if (trailPoints.some((p) => Math.hypot(p.x - x, p.z - z) < SPOON_HALF + 60)) continue
+    if (inHall(x, z, 250)) continue
+    const rot = sr() * Math.PI * 2
+    const c = Math.cos(rot)
+    const sn = Math.sin(rot)
+    const w = (lx: number, lz: number) => [x + lx * c + lz * sn, z - lx * sn + lz * c] as const
+    // The ground under it, sampled, and the plane that fits it best: it lies on a swell as a spoon dropped on
+    // a sloping cloth would, tilted with it (no 60 m of the Green is flat to a metre: 7 of ~900 spots were).
+    const pts: Array<[number, number, number]> = []
+    let clear = true
+    for (let lx = -SPOON_HALF; lx <= SPOON_HALF + 0.01; lx += 4)
+      for (const lz of [-SPOON_WIDTH, 0, SPOON_WIDTH]) {
+        const [px, pz] = w(lx, lz)
+        pts.push([lx, lz, terrain.heightAt(px, pz)])
+        if (rocks.occupies(px, pz) || lakes.lakes.some((l) => px > l.basin.x0 && px < l.basin.x0 + l.basin.w && pz > l.basin.z0 && pz < l.basin.z0 + l.basin.h)) clear = false
+      }
+    if (!clear) continue
+    // least squares h = h0 + sx·lx + sz·lz (lx and lz sampled symmetrically: the sums separate)
+    let sh = 0
+    let sxh = 0
+    let szh = 0
+    let sxx = 0
+    let szz = 0
+    for (const [lx, lz, h] of pts) {
+      sh += h
+      sxh += lx * h
+      szh += lz * h
+      sxx += lx * lx
+      szz += lz * lz
+    }
+    const h0 = sh / pts.length
+    const sx = sxh / sxx
+    const sz = szh / szz
+    // (Close to that plane all along — a hollow or a crest under it would leave it bridging or buried — and
+    // not steep: tilted past ~8° a spoon would have slid.)
+    if (pts.some(([lx, lz, h]) => Math.abs(h - (h0 + sx * lx + sz * lz)) > 1.2) || Math.hypot(sx, sz) > Math.tan((8 * Math.PI) / 180)) continue
+    const y = h0
+    const tilt = spoonTilt(sx, sz)
+    const level = spoonWaterLevel(tilt)
+    // (Its field for standing, climbing and the grapple; drawn by its own mesh in a metal material: in the
+    // rock material it came out stone — mossy green, then chalk-white — first looks. As the Ring.)
+    rocks.addBuilt(spoonShape(tilt), new THREE.BoxGeometry(1, 1, 1), { x, y, z, rot, layers: [LAYER.bone + 0.3, LAYER.bone + 0.3], scale: 4 })
+    {
+      const f = rocks.formations[rocks.formations.length - 1]
+      if (f.mesh) f.mesh.visible = false
+      const sm = spoonMesh(tilt)
+      sm.position.set(x, y, z)
+      sm.rotation.y = rot
+      sm.matrixAutoUpdate = false
+      sm.updateMatrix()
+      scene.add(sm)
+    }
+    // The rain standing in the bowl: still, level whatever the tilt; the lakes' ripples and weather
+    // (waterExtras: roughened by rain, no mirror for a sun behind cloud).
+    spoonPond = new THREE.MeshStandardMaterial({ color: 0x2a4644, roughness: 0.05, metalness: 0.1, envMapIntensity: 2.2, emissive: 0x0d1f1d, normalMap: water.ripples, normalScale: new THREE.Vector2(0.2, 0.2) })
+    const pond = new THREE.Mesh(
+      spoonWater(tilt, level),
+      // (Rain that has stood for years in old metal: dark and still, the sky in it — the lakes' bright blue read
+      // as a swimming pool, first look.)
+      spoonPond,
+    )
+    pond.position.set(x, y, z)
+    pond.rotation.y = rot
+    pond.matrixAutoUpdate = false
+    pond.updateMatrix()
+    pond.receiveShadow = true
+    pond.name = 'spoon-water'
+    scene.add(pond)
+    {
+      // (Its outline in the world, for waterAt: walking into it you swim, not walk the bowl's floor under it.)
+      const wp = pond.geometry.getAttribute('position') as THREE.BufferAttribute
+      const poly = new Float32Array((wp.count - 1) * 2)
+      let cx = 0
+      let cz = 0
+      for (let i = 1; i < wp.count; i++) {
+        const lx = wp.getX(i)
+        const lz = wp.getZ(i)
+        poly[(i - 1) * 2] = x + lx * c + lz * sn
+        poly[(i - 1) * 2 + 1] = z - lx * sn + lz * c
+        cx += poly[(i - 1) * 2] / (wp.count - 1)
+        cz += poly[(i - 1) * 2 + 1] / (wp.count - 1)
+      }
+      let rr = 0
+      for (let i = 0; i < poly.length; i += 2) rr = Math.max(rr, Math.hypot(poly[i] - cx, poly[i + 1] - cz))
+      spoonPool = { x: cx, z: cz, r: rr, level: y + level, poly }
+    }
+    spoonAt.set(x, y, z)
+    spoonFind.copy(spoonFindAt(tilt, level)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(spoonAt)
+    break
+  }
+}
+/** The still waters outside the lakes that take the weather with them (WaterView.weather): the sea, the Spoon's pond. */
+const waterExtras: THREE.MeshStandardMaterial[] = [sea.mesh.material as THREE.MeshStandardMaterial, ...(spoonPond ? [spoonPond] : [])]
 // The Thimble (thimble.ts): in the Old Wood, a giant's brass thimble lying on its side in the litter, gone
 // green, a domed room you walk into; inside, a sewing pin as long as a spear, a knot of red thread on it.
 // Level litter in the wood, clear of the giant trees, the First Ones' trails and the stones.
@@ -1856,6 +1970,12 @@ const spots = (() => {
     placed.push({ id: 'hourglass-grain', kind: 'trinket', at: hourglassGrain.clone(), model: grain })
   }
   // At the end of the hair caught in the Comb, in the grass: a coil of it.
+  // At the water's edge in the Spoon's bowl: a drop of honey gone to amber, a bee inside.
+  if (spoonAt.lengthSq() > 0) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 10).scale(1, 0.62, 1.15).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({ color: 0xd08a22, roughness: 0.2, metalness: 0, emissive: 0x3a1a04, transparent: true, opacity: 0.88 }))
+    drop.castShadow = true
+    placed.push({ id: 'spoon-amber', kind: 'trinket', at: spoonFind.clone(), model: drop })
+  }
   if (combAt.lengthSq() > 0) {
     const coil = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 20).rotateX(Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshStandardMaterial({ color: 0x1c1712, roughness: 0.55 }))
     coil.castShadow = true
@@ -2600,6 +2720,7 @@ const sites: Site[] = [
   { id: 'spindle', r: 70, at: () => (spindleAt.lengthSq() > 0 ? { x: spindleAt.x, z: spindleAt.z } : null) },
   { id: 'hourglass', r: 70, at: () => (hourglassAt.lengthSq() > 0 ? { x: hourglassAt.x, z: hourglassAt.z } : null) },
   { id: 'comb', r: 70, at: () => (combAt.lengthSq() > 0 ? { x: combAt.x, z: combAt.z } : null) },
+  { id: 'spoon', r: 60, at: () => (spoonAt.lengthSq() > 0 ? { x: spoonAt.x, z: spoonAt.z } : null) },
   { id: 'thimble', r: 60, at: () => (thimbleAt.lengthSq() > 0 ? { x: thimbleAt.x, z: thimbleAt.z } : null) },
   { id: 'ring', r: 70, at: () => (ringAt.lengthSq() > 0 ? { x: ringAt.x, z: ringAt.z } : null) },
   { id: 'lantern', r: 60, at: () => (lanternAt.lengthSq() > 0 ? { x: lanternAt.x, z: lanternAt.z } : null) },
@@ -4175,6 +4296,15 @@ function waterAt(x: number, z: number): number {
     }
     return l
   }
+  // The rain in the Spoon's bowl.
+  if (spoonPool && Math.abs(x - spoonPool.x) < spoonPool.r && Math.abs(z - spoonPool.z) < spoonPool.r) {
+    const P = spoonPool.poly
+    let inside = false
+    for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+      if (P[i + 1] > z !== P[j + 1] > z && x < ((P[j] - P[i]) * (z - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) inside = !inside
+    }
+    if (inside) return spoonPool.level
+  }
   const m = mireView.levelAt(x, z)
   return Number.isNaN(m) ? sea.levelAt(x, z) : m
 }
@@ -4183,6 +4313,7 @@ function waterAt(x: number, z: number): number {
 function surfaceAt(p: THREE.Vector3): Surface {
   const w = waterAt(p.x, p.z)
   if (!Number.isNaN(w) && w > p.y + 0.05) return 'water'
+  if (wanderer.onStone && onMetal) return 'metal'
   if (wanderer.onStone || inHall(p.x, p.z, 0.5)) return 'stone'
   const land = terrain.base.regions.name(p.x, p.z)
   if (land === 'desert') return 'sand'
@@ -4517,6 +4648,7 @@ function onRock(): void {
   body.set(p.x, p.y + 1.55, p.z)
   if (rocks.pushOut(body, 0.32)) p.set(body.x, p.y, body.z)
   wanderer.onStone = false
+  onMetal = false
   if (wanderer.vel.y > 0.5) return // leaving the ground in a jump
   // (Or a giant mushroom's cap: you can stand on them, cap to cap across the marsh.)
   const rf = rocks.floorAt(p.x, p.y, p.z)
@@ -4527,6 +4659,9 @@ function onRock(): void {
     wanderer.vel.y = 0
     wanderer.grounded = true
     wanderer.onStone = true
+    // (On one of the giants' metal things — the Thimble, the Ring, the Lantern, the Spoon: a layer id with
+    // a fraction, as their shading knows them — your steps ring a little: they were stone.)
+    onMetal = rf !== null && rf >= (mf ?? -Infinity) && rocks.floorFrom !== null && rocks.floorFrom.layers[0] % 1 > 0.2
   }
 }
 
@@ -4850,7 +4985,7 @@ function frameBody(now: number): void {
   { const _t = performance.now(); water.sync(lakes.lakes, (x, z) => terrain.heightAt(x, z), camera.position); costNote('water', performance.now() - _t) }
   { const _t = performance.now(); water.syncStreams(dt, lakes, (x, z) => terrain.heightAt(x, z)); costNote('streams', performance.now() - _t) }
   water.update(dt)
-  water.weather(weather.now.dark, weather.now.rain, [sea.mesh.material as THREE.MeshStandardMaterial])
+  water.weather(weather.now.dark, weather.now.rain, waterExtras)
   sea.update(dt, camera.position)
   wake.dark = Math.max(sky.night, weather.now.dark * 0.5)
   wake.update(dt, wanderer.swimming, wanderer.pos, wanderer.waterLevel, wanderer.speed)
@@ -5844,6 +5979,8 @@ const g = {
   spindleTuft,
   hourglassAt,
   combAt,
+  spoonAt,
+  spoonFind,
   thimbleAt,
   thimbleO,
   thimbleKnot,

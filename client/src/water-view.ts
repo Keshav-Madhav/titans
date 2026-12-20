@@ -85,7 +85,8 @@ export class WaterView {
   private streamMesh: THREE.Mesh | null = null
   private streamCheck = 0
   private streamSig = ''
-  private readonly ripples = rippleNormals()
+  /** The ripples every still water shares (drifting): the lakes, their streams, the Spoon's pond. */
+  readonly ripples = rippleNormals()
   private readonly material = new THREE.MeshStandardMaterial({
     // The reel's water: a deep, sky-mirroring blue, not a pale film.
     color: 0x2c5a80,
