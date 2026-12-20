@@ -49,7 +49,7 @@ export function thimbleGeometry(): THREE.BufferGeometry {
   const N = 110
   const M = 168
   const pos: number[] = []
-  const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d)
+  const idx: number[] = []
   // The inner surface closes in a dome of its own (a wall's thickness inside the crown): run as the outer
   // less a wall, it ended in an open ring and the sky showed through the crown from inside.
   const crownAt = LEN - R1
@@ -58,22 +58,25 @@ export function thimbleGeometry(): THREE.BufferGeometry {
     const r = inner ? rIn(x) : rOut(x) - dimple(x, ang)
     return [x - LEN / 2, Math.cos(ang) * r, Math.sin(ang) * r]
   }
+  // (Each grid point made once and the quads indexed into it: made per quad, every point and its dimple was
+  // worked out four times over 221,760 vertices, ~100 ms of the start. The same triangles in the same order.)
   for (const inner of [false, true]) {
     const xEnd = inner ? crownAt + R1 - WALL : LEN
+    const base = pos.length / 3
+    for (let i = 0; i <= N; i++)
+      for (let j = 0; j < M; j++) pos.push(...at((i / N) * xEnd, (j / M) * Math.PI * 2, inner))
+    const v = (i: number, j: number) => base + i * M + (j % M)
     for (let i = 0; i < N; i++)
       for (let j = 0; j < M; j++) {
-        const x0 = (i / N) * xEnd
-        const x1 = ((i + 1) / N) * xEnd
-        const a0 = (j / M) * Math.PI * 2
-        const a1 = ((j + 1) / M) * Math.PI * 2
         // (Each surface facing out of the metal: the inner one faced the wall, and from inside you saw the
         // back of the dimpled outer surface instead.)
-        if (inner) quad(at(x0, a0, true), at(x1, a0, true), at(x1, a1, true), at(x0, a1, true))
-        else quad(at(x0, a0, false), at(x0, a1, false), at(x1, a1, false), at(x1, a0, false))
+        if (inner) idx.push(v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j), v(i + 1, j + 1), v(i, j + 1))
+        else idx.push(v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i, j), v(i + 1, j + 1), v(i + 1, j))
       }
   }
   const g0 = new THREE.BufferGeometry()
   g0.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g0.setIndex(idx)
   // (Welded and kept indexed, its normals averaged smooth: unshared again for the merge, it was ~227k
   // vertices, 12.7 MB of GPU buffers for one thing in the wood, and its normals came out per face.)
   const g = mergeVertices(g0)

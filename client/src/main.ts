@@ -332,6 +332,15 @@ const webAt = new THREE.Vector3(HALL.x - 60, terrain.base.hallTop - 38, HALL.z -
   web.position.copy(webAt)
   scene.add(web)
 }
+/** What building the world costs at load, by part (ms; qa/cycle7/bootcost.mjs reads it). */
+const bootCost: Record<string, number> = {}
+let _bo = performance.now()
+/** The time since the last mark, as `k`. */
+const bootMark = (k: string): void => {
+  const n = performance.now()
+  bootCost[k] = n - _bo
+  _bo = n
+}
 // Giant snail shells, empty and bleached, lying half-sunk in the valley grass (shells.ts): a big one
 // with a smaller beside it, and one alone further east. Where the pearl lies: in the big one's mouth.
 const SHELLS: Array<{ x: number; z: number; R: number; rot: number }> = [
@@ -340,6 +349,7 @@ const SHELLS: Array<{ x: number; z: number; R: number; rot: number }> = [
   { x: 2600, z: 1800, R: 6, rot: 4.1 },
 ]
 const shellPearl = new THREE.Vector3()
+bootMark('shells')
 // Giant lily pads on the Mire's pools round the Drowned One (lilypads.ts): leaves you can stand on,
 // pad to pad across the black water; a few with a closed flower. (Their own leaf material — through
 // addBuilt for the standing only, its rock-textured mesh hidden.)
@@ -403,6 +413,7 @@ const lilyFlower = new THREE.Vector3()
     scene.add(group)
   }
 }
+bootMark('lilypads')
 // Giant feathers on the High Places' snow (feathers.ts): two, dark against the white, on level ground.
 const featherBase = new THREE.Vector3()
 {
@@ -428,6 +439,7 @@ const featherBase = new THREE.Vector3()
     n++
   }
 }
+bootMark('feathers')
 // The Snowshoe (snowshoe.ts): out on the High Places' snow, a giant's snowshoe, lost and half drifted
 // over — the frame in bark, the net in hide, snow on what faces up. On level snow, well clear of the
 // feathers.
@@ -473,6 +485,7 @@ let snowshoeRot = 0
     break
   }
 }
+bootMark('snowshoe')
 // Giant acorns fallen under the Old Wood's giant trees (acorns.ts), lying in the litter. The first
 // has a seedling sprouting from its top: something still growing.
 const acornSeedling = new THREE.Vector3()
@@ -522,6 +535,7 @@ for (const [i, sh] of SHELLS.entries()) {
     shellPearl.set(wx, Math.max(floor ?? -Infinity, terrain.heightAt(wx, wz)), wz)
   }
 }
+bootMark('acorns')
 // The Urchin (urchin.ts): on the Shore, west of the beach camp, a sea urchin's test bleached on the
 // sand, fourteen metres across, broken open at the sand on one side. The first spot of dry, level
 // beach found walking the coast west from due south.
@@ -558,6 +572,7 @@ const urchinAt = new THREE.Vector3()
       break search
     }
 }
+bootMark('urchin')
 // The Flute (flute.ts): on the Shore, east of the camp, a giant's bone flute washed up and half sunk in
 // the sand, lying along the beach. The first stretch of dry, level sand its whole length found walking
 // the coast east from due south — the Urchin has the west.
@@ -661,6 +676,7 @@ let lanternWait = 6
         break search
       }
 }
+bootMark('flute')
 // The Ring (ring.ts): in the Dune Sea, a giant's ring standing on its edge in the sand, half sunk,
 // leaning — thirty metres across, its setting empty. One idea for its stretch of dunes: the first spot
 // found well away from every colossus, the sand under it even enough and clear of stone, its arch
@@ -706,6 +722,7 @@ const ringChip = new THREE.Vector3()
       break search
     }
 }
+bootMark('ring')
 // The Comb (comb.ts): on the Green, a giant's horn comb dropped tines-up, its back sunk in the turf; one
 // of its owner's hairs caught in it, trailing away over the grass. Level turf, clear of the giants, the
 // first camp and the stones.
@@ -787,6 +804,7 @@ let combRot = 0
     break
   }
 }
+bootMark('comb')
 // The Spoon (spoon.ts): on the Green, a giant's silver spoon gone dark with tarnish, lying as a spoon lies on a
 // table — its bowl on the turf with the rain of years standing in it, its handle a ramp down to the grass. Far
 // from the Comb (one thing to an area), on ground level enough for all 60 m of it.
@@ -900,6 +918,7 @@ let spoonPond: THREE.MeshStandardMaterial | null = null
 }
 /** The still waters outside the lakes that take the weather with them (WaterView.weather): the sea, the Spoon's pond. */
 const waterExtras: THREE.MeshStandardMaterial[] = [sea.mesh.material as THREE.MeshStandardMaterial, ...(spoonPond ? [spoonPond] : [])]
+bootMark('spoon')
 // The Thimble (thimble.ts): in the Old Wood, a giant's brass thimble lying on its side in the litter, gone
 // green, a domed room you walk into; inside, a sewing pin as long as a spear, a knot of red thread on it.
 // Level litter in the wood, clear of the giant trees, the First Ones' trails and the stones.
@@ -953,6 +972,7 @@ const clearings: Array<[number, number, number]> = []
     break
   }
 }
+bootMark('thimble')
 // The Hourglass (hourglass.ts): in the Dune Sea, a giant's hourglass lying on its side, half sunk, one
 // bulb broken open and the desert blown in. Level sand well clear of the Ring and the giants.
 const hourglassAt = new THREE.Vector3()
@@ -1013,6 +1033,7 @@ let hourglassRot = 0
     break
   }
 }
+bootMark('hourglass')
 // The Board (gameboard.ts): in the Ruins, a game the giants left unfinished — eight by eight squares
 // six metres wide on a low plinth, stone pieces taller than you on the dark ones, one tipped on its
 // edge, one rolled off into the grass; and, on a light square, a small piece. On the flattest terrace
@@ -1086,6 +1107,7 @@ const boardPiece = new THREE.Vector3()
     boardPiece.set(wx, top, wz)
   }
 }
+bootMark('board')
 // The map: uncovered as you explore (more from up high); M opens it.
 const NAMES: Record<string, string> = {
   sentinel: 'The Sentinel',
@@ -1121,6 +1143,7 @@ worldMap.onToggle = (open?: boolean) => {
 }
 worldMap.allowed = () => toolMode || finds.has('bag')
 
+bootMark('map')
 // Cairns on the hardest high places: light one and the land below is uncovered.
 const cairnPlaces: CairnPlace[] = []
 {
@@ -1130,19 +1153,26 @@ const cairnPlaces: CairnPlace[] = []
     desert: ['The Red Tooth', 'Dune Watch'],
     ruins: ['The High Terrace', 'The Last Step'],
   }
-  for (const land of ['forest', 'desert', 'ruins'] as const) {
-    const peaks: Array<{ x: number; z: number; h: number }> = []
+  // (One pass over the land for all three — it was walked once per land, asking each point's land each time.)
+  const peaksOf: Record<string, Array<{ x: number; z: number; h: number }>> = { forest: [], desert: [], ruins: [] }
+  {
     const R = 2500 * SPREAD
     for (let z = -R; z <= R; z += 120) {
       for (let x = -R; x <= R; x += 120) {
-        if (Math.hypot(x, z) > R || terrain.base.regions.name(x, z) !== land || inHall(x, z, 60)) continue
+        if (Math.hypot(x, z) > R) continue
+        const land = terrain.base.regions.name(x, z)
+        if ((land !== 'forest' && land !== 'desert' && land !== 'ruins') || inHall(x, z, 60)) continue
+        const list = peaksOf[land]
         const h = terrain.heightAt(x, z)
         if (h > 330) continue // the snow line: out of reach for now
         let top = true
         for (let k = 0; k < 8 && top; k++) if (terrain.heightAt(x + Math.cos(k * 0.785) * 200, z + Math.sin(k * 0.785) * 200) > h) top = false
-        if (top) peaks.push({ x, z, h })
+        if (top) list.push({ x, z, h })
       }
     }
+  }
+  for (const land of ['forest', 'desert', 'ruins'] as const) {
+    const peaks = peaksOf[land]
     peaks.sort((a, b) => b.h - a.h)
     const chosen: typeof peaks = []
     for (const p of peaks) if (chosen.length < 2 && chosen.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 900 * SPREAD)) chosen.push(p)
@@ -1158,7 +1188,7 @@ const cairnPlaces: CairnPlace[] = []
     let best = { x: sen.x, z: sen.z, y: -Infinity }
     for (let dz = -60; dz <= 60; dz += 4) {
       for (let dx = -60; dx <= 60; dx += 4) {
-        const y = rocks.topAt(sen.x + dx, sen.z + dz)
+        const y = rocks.topAt(sen.x + dx, sen.z + dz, best.y)
         if (y !== null && y > best.y) best = { x: sen.x + dx, z: sen.z + dz, y }
       }
     }
@@ -1179,7 +1209,7 @@ const cairnPlaces: CairnPlace[] = []
     let best = { x: sk2.x, z: sk2.z, y: -Infinity }
     for (let dz = -40; dz <= 40; dz += 3) {
       for (let dx = -40; dx <= 40; dx += 3) {
-        const y = rocks.topAt(sk2.x + dx, sk2.z + dz)
+        const y = rocks.topAt(sk2.x + dx, sk2.z + dz, best.y)
         if (y !== null && y > best.y) best = { x: sk2.x + dx, z: sk2.z + dz, y }
       }
     }
@@ -1188,6 +1218,7 @@ const cairnPlaces: CairnPlace[] = []
 }
 const cairns = new Cairns(cairnPlaces)
 
+bootMark('cairns')
 // The mound (uncover): something buried on the eastern Green, too deep to dig; a giant's foot can open it.
 const MOUND = { x: 950, z: 620 }
 const mound = (() => {
@@ -1219,6 +1250,7 @@ function uncover(instant = false): void {
   setTimeout(() => narration.say('The mound is gone, trodden flat. In the broken ground, a stone box.'), 1200)
 }
 
+bootMark('mound')
 // The Hanging Steps: a parkour line on the western Green (hop, climb, up to the top).
 const STEPS_AT = { x: -1700, z: 300 }
 const hanging = hangingSteps(rocks, terrain, STEPS_AT.x, STEPS_AT.z)
@@ -1227,6 +1259,7 @@ const _cablesT0 = performance.now()
 const cables = new Cables(rocks, terrain, WORLD_SEED, CAMP)
 const cablesBootMs = performance.now() - _cablesT0
 scene.add(cables.group)
+bootMark('parkourCables')
 // The Spindle (spindle.ts): on a high terrace of the Steps, a giant's drop spindle dropped as if from a
 // lap, its thread running down the terraces — a line to ride (cables.addLine). The highest level
 // stretch of the Steps that has a ride down from it: 220-420 m off and 40 m or more below, clear.
@@ -1348,6 +1381,7 @@ const _cDir = new THREE.Vector3()
 scene.add(hanging.decor)
 const stepsTop = hanging.top
 
+bootMark('spindle')
 // Offering shrines: each shows a small thing found elsewhere; bring it, and it answers.
 const offerings = (() => {
   const col = colossi.places.get('colonnade')
@@ -1404,6 +1438,7 @@ const resonance = new Resonance(
 )
 scene.add(resonance.group)
 
+bootMark('shrinesWispsResonance')
 // Eerie places: the Pit, the Circle of the Bowed, the Hanged (and the Husk, a colossus).
 const eerie = (() => {
   const c = levelNear(7300, 1500, 500, 300)
@@ -1435,7 +1470,7 @@ let glyphs: Glyphs
 // Lantern paths (user's pick #8): a line of cold lamps in each of three lands, lit only at night,
 // the fire running lamp to lamp to a ring and a slab. Each path is found by search (deterministic):
 // its start and its whole run must lie well inside its land, on open ground.
-const bootCost: Record<string, number> = {}
+bootMark('eerieCampsGlyphs')
 let _bt = performance.now()
 const lanterns = (() => {
   const blocked = (x: number, z: number) => rocks.occupies(x, z) || rocks.sdfAt(x, terrain.heightAt(x, z) + 1, z) < 2

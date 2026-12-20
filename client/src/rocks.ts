@@ -843,11 +843,14 @@ export class Rocks {
   }
 
   /** The highest solid surface over (x, z) among the formations (null if none is there). */
-  topAt(x: number, z: number): number | null {
+  topAt(x: number, z: number, floor = -Infinity): number | null {
     let best: number | null = null
     for (const f of this.near(x, z, 1)) {
       let y = f.y + f.cy + f.hy + 2
-      const lo = f.y + f.cy - f.hy - 2
+      // (`floor`: only a top above it matters — the search for a highest point. The march stops half a step
+      // under it: the same steps, so the same answer wherever it is above; a column that missed the Sentinel
+      // walked its whole height in 0.5 m steps, ~100 ms of the start for its hood.)
+      const lo = Math.max(f.y + f.cy - f.hy - 2, floor - 0.5)
       for (; y > lo; y -= 0.5) if (this.sdf(f, x, y, z) < 0) break
       if (y <= lo) continue
       let a = y
