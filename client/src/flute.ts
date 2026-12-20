@@ -9,7 +9,7 @@
 // in the rock material's bone like the Fallen's ribs.
 
 import * as THREE from 'three'
-import { surfaceNets, type Shape } from './rock-fields'
+import { NARROW, surfaceNets, type Shape } from './rock-fields'
 
 /** Its length; its bore's wall; the shaft's radius (it swells at the foot's knuckle). */
 // (Sized against its neighbours: at 46 m it read as a stick on the beach beside the colossus, 110 m off.)
@@ -92,7 +92,8 @@ export function fluteGeometry(): THREE.BufferGeometry {
   const hx = HALF + 1.2
   const hr = FLUTE_HALF + 0.5
   const y0 = -FLUTE_RISE - 1.0
-  const { pos, index } = surfaceNets(lying, -hx, y0, -hr, Math.ceil((2 * hx) / s) + 2, Math.ceil((hr - y0) / s) + 2, Math.ceil((2 * hr) / s) + 2, s)
+  // (Narrow band: the same mesh to the number, ~70 % of the samples — at the start, on this thread.)
+  const { pos, index } = surfaceNets(lying, -hx, y0, -hr, Math.ceil((2 * hx) / s) + 2, Math.ceil((hr - y0) / s) + 2, Math.ceil((2 * hr) / s) + 2, s, NARROW)
   const n = pos.length / 3
   const normal = new Float32Array(n * 3)
   const col = new Float32Array(n * 3)

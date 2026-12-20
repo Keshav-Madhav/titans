@@ -219,10 +219,31 @@ export const PLAN: Record<RegionName, Array<[FormationKind, number]>> = {
  * Surface nets: one vertex per cell the surface passes through (the mean of
  * its edge crossings), a quad for every grid edge with a sign change.
  */
-export function surfaceNets(f: Field, x0: number, y0: number, z0: number, nx: number, ny: number, nz: number, s: number): { pos: number[]; index: number[] } {
+/** The field's assumed steepest change (m per m) for surfaceNets' narrow band — checked to give the same
+ *  mesh, to the number, for every formation and colossus kind and the Flute. */
+export const NARROW = 2.5
+
+export function surfaceNets(f: Field, x0: number, y0: number, z0: number, nx: number, ny: number, nz: number, s: number, lip = 0): { pos: number[]; index: number[] } {
   const V = new Float32Array((nx + 1) * (ny + 1) * (nz + 1))
   const id = (i: number, j: number, k: number) => (k * (ny + 1) + j) * (nx + 1) + i
-  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) V[id(i, j, k)] = f(x0 + i * s, y0 + j * s, z0 + k * s)
+  if (lip > 0) {
+    // (Narrow band: a field that changes by at most `lip` a metre is asked once at each 4³ block's middle;
+    // further from the surface there than the block's half-diagonal and a cell's diagonal together, every
+    // cell touching the block lies wholly on one side — no vertex comes of it — and its points take that
+    // value: the same signs, so the same mesh, for a fraction of the samples.)
+    const B = 4
+    const reach = lip * ((B - 1) * 0.5 + 1) * s * Math.sqrt(3)
+    for (let bk = 0; bk <= nz; bk += B)
+      for (let bj = 0; bj <= ny; bj += B)
+        for (let bi = 0; bi <= nx; bi += B) {
+          const ek = Math.min(nz, bk + B - 1)
+          const ej = Math.min(ny, bj + B - 1)
+          const ei = Math.min(nx, bi + B - 1)
+          const d = f(x0 + (bi + (B - 1) / 2) * s, y0 + (bj + (B - 1) / 2) * s, z0 + (bk + (B - 1) / 2) * s)
+          const far = Math.abs(d) > reach
+          for (let k = bk; k <= ek; k++) for (let j = bj; j <= ej; j++) for (let i = bi; i <= ei; i++) V[id(i, j, k)] = far ? d : f(x0 + i * s, y0 + j * s, z0 + k * s)
+        }
+  } else for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) V[id(i, j, k)] = f(x0 + i * s, y0 + j * s, z0 + k * s)
   const cellVert = new Int32Array(nx * ny * nz).fill(-1)
   const cid = (i: number, j: number, k: number) => (k * ny + j) * nx + i
   const pos: number[] = []
@@ -321,7 +342,9 @@ export function meshShape(sh: Shape, res = 64): RockMesh {
   const nx = Math.ceil((sh.hx * 2) / s) + 2
   const ny = Math.ceil((sh.hy * 2) / s) + 2
   const nz = Math.ceil((sh.hz * 2) / s) + 2
-  const { pos, index } = surfaceNets(f, -sh.hx - s, sh.cy - sh.hy - s, -sh.hz - s, nx, ny, nz, s)
+  // (A narrow band at 2.5: every kind of formation and colossus, five seeds each, meshes to the same numbers
+  // with it, in 54 % of the samples — the ribcage needed 2; 2026-12-20.)
+  const { pos, index } = surfaceNets(f, -sh.hx - s, sh.cy - sh.hy - s, -sh.hz - s, nx, ny, nz, s, NARROW)
   const count = pos.length / 3
   const normal = new Float32Array(count * 3)
   const ao = new Float32Array(count)

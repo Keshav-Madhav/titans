@@ -711,6 +711,10 @@ Each phase ends playable. Phases are in PLAN.md §6.
         tiles to the pixel), 9.5 %. Hidden giants' matrices are no longer made every frame (2,585 -> 1,952
         objects walked a frame). Tried and dropped: scaling the land's making by the frame's room — the
         throttled runs' own spread (129-221 long frames, the same build) was bigger than any effect.
+        Full sweep after the day's fifteen commits (827c96b): 61/61 gates pass. Then: surface nets in a narrow
+        band (the rocks' worker and the Flute: the same meshes to the number, about half the samples), hidden
+        giants posed one frame in eight (their gait every step as before), the grapple's reticle settled by the
+        first ray that catches, rain on the Spoon's silver.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
