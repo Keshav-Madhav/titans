@@ -349,7 +349,8 @@ export class Vegetation {
   /** The distant kinds' wedges (the first is meshes[kind]). */
   private readonly sectors = new Map<Kind, THREE.InstancedMesh[]>()
   /** Every instance of the culled kinds near you (rebuild() fills it; cull() draws what is in view). */
-  private readonly full = new Map<Kind, { m: Float32Array; c: Float32Array; n: number }>()
+  /** What a culled kind holds before culling: matrices, colours, count, and each one's scale (x, y). */
+  private readonly full = new Map<Kind, { m: Float32Array; c: Float32Array; n: number; s: Float64Array }>()
   private cullDirty = true
   private readonly cullPos = new THREE.Vector3(Infinity, 0, 0)
   private readonly cullQ = new THREE.Quaternion()
@@ -388,16 +389,21 @@ export class Vegetation {
       const dc = mesh.instanceColor!.array as Float32Array
       const m = f.m
       let v = 0
+      const sc = f.s
+      const fc = f.c
       for (let i = 0; i < f.n; i++) {
         const o = i * 16
-        const sx = Math.hypot(m[o], m[o + 1], m[o + 2])
-        const sy = Math.hypot(m[o + 4], m[o + 5], m[o + 6])
+        const sx = sc[i * 2]
+        const sy = sc[i * 2 + 1]
         this.sphere.center.set(m[o + 12], m[o + 13] + yo * sy, m[o + 14])
         this.sphere.radius = r * Math.max(sx, sy) + 3
         if (!this.frustum.intersectsSphere(this.sphere)) continue
         if (v !== i) {
-          dm.set(m.subarray(o, o + 16), v * 16)
-          dc.set(f.c.subarray(i * 3, i * 3 + 3), v * 3)
+          const d16 = v * 16
+          for (let e = 0; e < 16; e++) dm[d16 + e] = m[o + e]
+          dc[v * 3] = fc[i * 3]
+          dc[v * 3 + 1] = fc[i * 3 + 1]
+          dc[v * 3 + 2] = fc[i * 3 + 2]
         }
         v++
       }
@@ -1029,7 +1035,17 @@ export class Vegetation {
       const mesh = this.meshes[k]
       setInstances(mesh, n[k])
       if (CULLED[k]) {
-        this.full.set(k, { m: (mesh.instanceMatrix.array as Float32Array).slice(0, n[k] * 16), c: (mesh.instanceColor!.array as Float32Array).slice(0, n[k] * 3), n: n[k] })
+        const fm = (mesh.instanceMatrix.array as Float32Array).slice(0, n[k] * 16)
+        // (Each one's scale worked out here, once — it never changes — not in every cull: two three-argument
+        // hypots an instance a cull, and a pair of array views for each one kept, were ~45 MB of garbage in
+        // 15 s walking the Grove; qa/cycle7/allocs.mjs, 2026-12-21.)
+        const fs = new Float64Array(n[k] * 2)
+        for (let i = 0; i < n[k]; i++) {
+          const o = i * 16
+          fs[i * 2] = Math.hypot(fm[o], fm[o + 1], fm[o + 2])
+          fs[i * 2 + 1] = Math.hypot(fm[o + 4], fm[o + 5], fm[o + 6])
+        }
+        this.full.set(k, { m: fm, c: (mesh.instanceColor!.array as Float32Array).slice(0, n[k] * 3), n: n[k], s: fs })
         this.cullDirty = true
       }
     }

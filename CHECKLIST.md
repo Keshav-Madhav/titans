@@ -716,6 +716,12 @@ Each phase ends playable. Phases are in PLAN.md §6.
         grapple's reticle settled by the first ray that catches, rain on the Spoon's silver. Tried and dropped:
         posing hidden giants one frame in eight — a pose is not stateless (the feet stay where they were
         planted), the legs you climb came out otherwise and the dismount gate failed 6 of 6 (1 of 3 without it).
+        Garbage (2026-12-21, the heap sampled walking the Grove): 1,514 -> 1,103 KB a frame — the giant trees'
+        field destructured its roots every sample (the most of all), the land's passes the same, the trees' cull
+        worked out each instance's scale and made array views every cull, the land's cover made its wanted set new
+        every frame; all the same numbers. Left: the land's noise itself (numbers boxed between its calls), the
+        cape's cloth (inlining its collisions did not change it), three's uniforms. The dismount gate: a landing
+        on a rock by the giant's foot is a landing (it failed one run in three on that).
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

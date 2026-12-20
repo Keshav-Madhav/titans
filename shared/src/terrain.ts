@@ -331,7 +331,9 @@ export class BaseTerrain {
       const nx = x / (d || 1)
       const nz = z / (d || 1)
       let pass = 0
-      for (const [ax, az] of PASSES) pass = Math.max(pass, smoothstep(0.9, 0.975, nx * ax + nz * az))
+      // (Indexed, not destructured in a for-of: every height sample left an iterator on the heap — the
+      // most garbage of the land's own, walking the Grove; qa/cycle7/allocs.mjs, 2026-12-21.)
+      for (let i = 0; i < PASSES.length; i++) pass = Math.max(pass, smoothstep(0.9, 0.975, nx * PASSES[i][0] + nz * PASSES[i][1]))
       h += shelf * ((1 - pass) * strata(wall, 3) + pass * smoothstep(0.15, 0.9, lands))
     }
 

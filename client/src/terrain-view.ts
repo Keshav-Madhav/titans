@@ -183,6 +183,7 @@ export class TerrainView {
     return slot
   }
   private want: Set<number> | null = null
+  private readonly wantSet = new Set<number>()
   private frame = 0
   private desired: number[] = []
   stats = { shown: 0, built: 0, queued: 0, buildMs: 0 }
@@ -251,7 +252,10 @@ export class TerrainView {
     const desired = this.desired
     desired.length = 0
     this.collect(0, 0, 0, cam, desired)
-    const want = new Set(desired)
+    // (One set, emptied and filled each frame: made new every frame, ~25 MB of garbage in 15 s walking.)
+    const want = this.wantSet
+    want.clear()
+    for (let i = 0; i < desired.length; i++) want.add(desired[i])
     this.want = want
 
     // Build queue: missing or dirty desired chunks, nearest first.
