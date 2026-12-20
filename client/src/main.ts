@@ -3368,11 +3368,17 @@ function cullGiants(): void {
     const want = t.group.userData.skyOk !== false
     if (!want) {
       t.group.visible = false
+      t.group.matrixWorldAutoUpdate = false
       return
     }
     _giantSphere.center.set(t.gait.x, t.pelvis.y, t.gait.z)
     _giantSphere.radius = t.H
     t.group.visible = _giantFrustum.intersectsSphere(_giantSphere) || Math.hypot(t.gait.x - wanderer.pos.x, t.gait.z - wanderer.pos.z) < SHADOW_REACH + t.H
+    // (Nor its matrices made while hidden: posed every frame — the gait goes on — each part of each hidden
+    // giant was recomposed for nothing, ~60 a giant: 413 of the 2,585 objects the renderer walked a frame
+    // over the Grove; qa/cycle7/matwalk.mjs, 2026-12-20. Shown again, each part's own dirty check
+    // (matrix-dirty.ts) catches what moved meanwhile.)
+    t.group.matrixWorldAutoUpdate = t.group.visible
   }
   for (const [, a] of titans) one(a.titan)
   for (const t of farGiants) one(t)
@@ -5701,6 +5707,7 @@ function firstDraw(): void {
   for (const t of [...[...titans.values()].map((a) => a.titan), ...farGiants, ...herd.giants, wader])
     if (!t.group.visible && t.group.userData.skyOk !== false) {
       t.group.visible = true
+      t.group.matrixWorldAutoUpdate = true
       giantsShown.push(t.group)
     }
   matchUploadTarget()
@@ -5712,7 +5719,10 @@ function firstDraw(): void {
   } finally {
     renderer.setRenderTarget(prevTarget)
     for (const o of culled) o.frustumCulled = true
-    for (const o of giantsShown) o.visible = false
+    for (const o of giantsShown) {
+      o.visible = false
+      o.matrixWorldAutoUpdate = false
+    }
   }
   // The soft layers, every one — hidden, or with nothing to draw yet — drawn once (a triangle of each) into
   // the frame's own target: a program made is not enough; the first draw in its own state (its blending,
