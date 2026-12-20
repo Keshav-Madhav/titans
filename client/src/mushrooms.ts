@@ -160,6 +160,8 @@ export class Mushrooms {
 
   /** Distance across the ground to the nearest stem (negative inside) — the camera's lens; 99 if none. */
   stemSdf(x: number, y: number, z: number): number {
+    // (A position not a number — something upstream went wrong — never a search over cells to Infinity: it never ends.)
+    if (!Number.isFinite(x + z)) return 99
     let best = 99
     for (let cz = Math.floor((z - 8) / CELL); cz <= Math.floor((z + 8) / CELL); cz++)
       for (let cx = Math.floor((x - 8) / CELL); cx <= Math.floor((x + 8) / CELL); cx++) {

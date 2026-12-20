@@ -5605,7 +5605,11 @@ function frameBody(now: number): void {
         // first sight: ten programs, 150 ms, the first approach to a giant.)
         const prevTarget = renderer.getRenderTarget()
         renderer.setRenderTarget(post.composer.renderTarget1)
-        const done = renderer.compileAsync(root, camera, scene).catch(() => {})
+        // (Each against the scene it is drawn in: the soft layers are drawn as their own scene, with no lights
+        // of their own, and the Mire's lit pools compiled against the land's five were a program the game never
+        // draws — the real one was made the first time the pools came into view: 50-200 ms over the Grove,
+        // gliding; qa/cycle7/glidestutter.mjs, 2026-12-20.)
+        const done = renderer.compileAsync(root, camera, root).catch(() => {})
         renderer.setRenderTarget(prevTarget)
         for (const o of hidden) o.visible = false
         compiles.push(done)
@@ -5686,6 +5690,42 @@ function firstDraw(): void {
   } finally {
     renderer.setRenderTarget(prevTarget)
     for (const o of culled) o.frustumCulled = true
+  }
+  // The soft layers, every one — hidden, or with nothing to draw yet — drawn once (a triangle of each) into
+  // the frame's own target: a program made is not enough; the first draw in its own state (its blending,
+  // the multisampled target) made the rest on first sight. The Mire's pools, first seen gliding over the
+  // Grove: 50-67 ms (qa/cycle7/glidestutter.mjs PREDRAW, 2026-12-20). The soft layers are small: their
+  // buffers going up now costs little.
+  const shown: THREE.Object3D[] = []
+  const ranges: Array<[THREE.BufferGeometry, number, number]> = []
+  const counts: Array<[THREE.InstancedMesh, number]> = []
+  softScene.traverse((o) => {
+    if (!o.visible) {
+      shown.push(o)
+      o.visible = true
+    }
+    const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined
+    if (geo && geo.drawRange.count === 0) {
+      ranges.push([geo, geo.drawRange.start, geo.drawRange.count])
+      geo.setDrawRange(0, 3)
+    }
+    const im = o as THREE.InstancedMesh
+    if (im.isInstancedMesh && im.count === 0) {
+      counts.push([im, 0])
+      im.count = 1
+    }
+  })
+  const auto = renderer.autoClear
+  renderer.autoClear = false
+  renderer.setRenderTarget(post.composer.renderTarget1)
+  try {
+    renderer.render(softScene, camera)
+  } finally {
+    renderer.setRenderTarget(prevTarget)
+    renderer.autoClear = auto
+    for (const o of shown) o.visible = false
+    for (const [geo, start, count] of ranges) geo.setDrawRange(start, count)
+    for (const [im, n] of counts) im.count = n
   }
 }
 

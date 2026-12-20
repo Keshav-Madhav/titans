@@ -282,6 +282,8 @@ export class Grass {
 
   /** The ground changed (a giant's foot, a lake): lay those cells again. */
   markDirty(x0: number, z0: number, x1: number, z1: number): void {
+    // (A box not of numbers — a NaN upstream — never a loop over cells to Infinity: it never ends.)
+    if (!Number.isFinite(x0 + z0 + x1 + z1)) return
     for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
       this.cells.delete(key(cx, cz))
       this.cellY.delete(key(cx, cz))

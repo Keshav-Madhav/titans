@@ -561,6 +561,8 @@ export class Vegetation {
 
   /** A giant just tore up this ground: bare for a while. */
   trample(x0: number, z0: number, x1: number, z1: number): void {
+    // (A box not of numbers — a NaN upstream — never a loop over cells to Infinity: it never ends.)
+    if (!Number.isFinite(x0 + z0 + x1 + z1)) return
     const until = this.clockS + REGROW
     for (let cz = Math.floor(z0 / 64); cz <= Math.floor(z1 / 64); cz++) for (let cx = Math.floor(x0 / 64); cx <= Math.floor(x1 / 64); cx++) this.churned.set(key(cx, cz), until)
     this.markDirty(x0, z0, x1, z1)
@@ -622,6 +624,8 @@ export class Vegetation {
    * in a wood. Only cells already grown; 99 with none near.
    */
   trunkSdf(x: number, y: number, z: number, minR = 0): number {
+    // (A position not a number — something upstream went wrong — never a search over cells to Infinity: it never ends.)
+    if (!Number.isFinite(x + z)) return 99
     let best = 99
     // (Only the cells within reach of the lens: this is asked a dozen times a frame.)
     for (let cz = Math.floor((z - 4) / CELL); cz <= Math.floor((z + 4) / CELL); cz++)
@@ -683,6 +687,8 @@ export class Vegetation {
 
   /** Terrain changed (or something was built) inside the box: regrow those cells. */
   markDirty(x0: number, z0: number, x1: number, z1: number): void {
+    // (A box not of numbers — a NaN upstream — never a loop over cells to Infinity: it never ends.)
+    if (!Number.isFinite(x0 + z0 + x1 + z1)) return
     for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) this.cells.delete(key(cx, cz))
     for (let cz = Math.floor(z0 / GCELL); cz <= Math.floor(z1 / GCELL); cz++) for (let cx = Math.floor(x0 / GCELL); cx <= Math.floor(x1 / GCELL); cx++) this.grassCells.delete(key(cx, cz))
     this.dirty = true

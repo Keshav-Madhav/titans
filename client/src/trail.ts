@@ -50,6 +50,7 @@ export class Trail {
 
   /** A footfall at (x, z): pressed round it, and a little more worn. */
   step(x: number, z: number, pace: number): void {
+    if (!Number.isFinite(x + z)) return
     const r = 0.6 + 0.4 * pace
     for (let iz = Math.floor(z - r); iz <= Math.floor(z + r); iz++)
       for (let ix = Math.floor(x - r); ix <= Math.floor(x + r); ix++) {

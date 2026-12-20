@@ -235,6 +235,11 @@ export class CameraRig {
     // (The ground cannot swing across the line, and pulling in to it at once keeps the view steady
     // under your hand — the bow's aim settles in a frame; rate-limited, the bell gate's aim drifted
     // and missed.)
+    // (Not pulled in yet — the first update, nothing having set it: as far out as it may go. Left at Infinity,
+    // the pull-in below put the lens at an infinite distance and asked the trees for the bark there: the
+    // first frame's camera was NaN/Infinity, and since the land's work moved to a worker the trees' search
+    // over cells to Infinity never ended — the page hung; fps gate, 2026-12-20.)
+    if (!Number.isFinite(this.held)) this.held = want
     this.held = clear < this.held ? (!this.aiming ? Math.max(clear, this.held - dt * 40) : clear) : this.held + (clear - this.held) * Math.min(1, dt * 2.5)
     let d = Math.min(want, this.held)
     // The camera is a ball, not a point (QA, the user: "camera through things"): on the line it
