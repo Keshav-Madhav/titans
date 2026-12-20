@@ -666,8 +666,9 @@ Each phase ends playable. Phases are in PLAN.md §6.
         Memory for the weakest machines: the ground's 16 texture layers (colour and normal) are 128 MB at 1024 —
         ~170 MB of GPU memory with mipmaps, and three keeps the source on the CPU as well; at the Lowest detail
         (picked from the machine before loading) they load at 512, a quarter. The nearest ground a little softer,
-        matching the Lowest's lower resolution. (Dropping the CPU copies after upload would save as much again,
-        but nothing restores a lost WebGL context yet: three re-uploads from them.)
+        matching the Lowest's lower resolution. (The CPU copies stay: a lost GPU context — a driver reset, a
+        phone backgrounding the tab — comes back today, tested with WEBGL_lose_context: white while lost, then
+        the game running again, three re-uploading the layers from those copies.)
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
