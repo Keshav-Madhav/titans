@@ -695,6 +695,12 @@ export class Vegetation {
   }
 
   update(dt: number, cam: THREE.Vector3): void {
+    // (A jump is the camera moving 150 m between two frames — a waystone, a teleport, a reload — and it
+    // lasts until the near ring is made. Measured from where the last finished making stood, a fast glide
+    // on a slow CPU — the walking budget never quite catching up — counted as a jump every 150 m: 60 ms of
+    // cells at once, frames of 65-86 ms at a 4x throttled CPU; qa/cycle7/glidestutter.mjs, 2026-12-20.)
+    if (Math.hypot(cam.x - this.lastCam.x, cam.z - this.lastCam.z) > 150) this.jumping = true
+    this.lastCam.copy(cam)
     this.time.value += dt
     this.clockS += dt
     this.sinceExpire += dt
@@ -737,11 +743,13 @@ export class Vegetation {
     // frame before showing any — five seconds of hitching after every waystone, and the test runs'
     // load went past the guard. Within NEAR_FIRST now; the far ring fills in after at the walking
     // budget, the trees out there appearing as their cells are made.)
-    const jumped = Math.hypot(cam.x - this.prepAt.x, cam.z - this.prepAt.z) > 150
-    if (jumped) {
+    // (Falling behind on the way — 100 m since the last finished — a little more a frame, not a burst.)
+    const behind = Math.hypot(cam.x - this.prepAt.x, cam.z - this.prepAt.z) > 100
+    if (this.jumping) {
       if (!this.prepare(cam, 60, NEAR_FIRST)) return
+      this.jumping = false
       this.partial = true
-    } else if (!this.prepare(cam, 2.5)) {
+    } else if (!this.prepare(cam, behind ? 5 : 2.5)) {
       // The far ring still being made after a jump: show what is ready every so often.
       if (!this.partial || this.since < 1.2) return
       this.since = 0
@@ -784,6 +792,9 @@ export class Vegetation {
   private sinceLakes = 0
 
   private readonly prepAt = new THREE.Vector3(1e9, 0, 1e9)
+  /** Where the camera was last frame, and whether a jump's near ring is still being made. */
+  private readonly lastCam = new THREE.Vector3(1e9, 0, 1e9)
+  private jumping = false
 
   /** Make missing cells round `cam` (nearest first) for up to `budgetMs`; true when none is missing. */
   /** What a grass cell has been costing to make (ms, a running mean). */
