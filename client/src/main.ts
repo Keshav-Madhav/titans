@@ -3849,10 +3849,34 @@ function simulate(dt: number): void {
   {
     const ready = bag.have && !grapple.busy && !climber.active && !cliff.active && !wanderer.swimming && opening === 'done' && !pause.open
     hookCheck -= dt
-    if (!ready) hookOn = false
-    else if (hookCheck <= 0) {
-      hookCheck = 0.12
-      hookOn = !!grappleAim()
+    if (!ready) {
+      hookOn = false
+      hookRay = -1
+    } else if (hookRay >= 0 || hookCheck <= 0) {
+      // (Whether any of the aim's rays would catch — the reticle needs no more: the first that catches
+      // settles it; when none does, its 17 rays four a frame. All in one frame and the best of each ring
+      // found, as the throw does, it was 17 rays of ~90 steps every 0.12 s gliding high — a ~10 ms frame
+      // every seventh at a 4x throttled CPU; glideprof.mjs, 2026-12-20.)
+      if (hookRay < 0) {
+        hookRay = 0
+        hookAny = false
+        camera.getWorldDirection(_gAimC)
+        _gAimR.crossVectors(_gAimC, camera.up).normalize()
+        _gAimU.crossVectors(_gAimR, _gAimC).normalize()
+      }
+      for (let n = 0; n < 4 && hookRay < 17 && !hookAny; n++, hookRay++) {
+        if (hookRay === 0) hookAny = !!grappleRay(_gAimC)
+        else {
+          const t = Math.tan(((hookRay <= 8 ? 3 : 6) * Math.PI) / 180)
+          const a = (((hookRay - 1) % 8) / 8) * Math.PI * 2
+          hookAny = !!grappleRay(_gAimD.copy(_gAimC).addScaledVector(_gAimR, Math.cos(a) * t).addScaledVector(_gAimU, Math.sin(a) * t).normalize())
+        }
+      }
+      if (hookAny || hookRay >= 17) {
+        hookOn = hookAny
+        hookRay = -1
+        hookCheck = 0.12
+      }
     }
     hookEl.classList.toggle('on', hookOn)
   }
@@ -4384,6 +4408,9 @@ type GrappleHit = { at: THREE.Vector3; follow: { obj: THREE.Object3D; local: THR
  * catches — so throwing at a ledge's edge, a limb or a pillar's side does not fall short by a hair.
  */
 let hookCheck = 0
+/** The reticle's check in progress: the next of its 17 rays (-1: none under way), and whether one caught. */
+let hookRay = -1
+let hookAny = false
 const _gTop = new THREE.Vector3()
 let hookOn = false
 const hookEl = document.getElementById('hook')!
