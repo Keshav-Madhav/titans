@@ -700,6 +700,17 @@ Each phase ends playable. Phases are in PLAN.md §6.
         The fps gate (frames paced by a timer) hung for 31 minutes: the camera's pull-in began at Infinity on a
         first update, and the trees' search over cells to Infinity never ended. Fixed at the camera, and every
         such search now returns on a position that is not a number.
+        A tour (seed 66): a shallow pond on the valley floor ringed by an even dashed white line, a road's paint —
+        the lakes' foam a threshold on noise; now a band of the same width on any bank (depth over the bed's
+        slope), faint and in patches.
+        A slow CPU (Chrome's 4x throttle, the stand-in for weak machines): gliding over the Grove, the trees
+        counted a fast glide as a teleport every 150 m (measured from their last finished making) — 60 ms bursts,
+        frames of 111-225 ms; now a jump is a move between two frames. Worst frame 250-300 -> 67 ms, frames over
+        50 ms 24-45 -> 5. A CPU profile of that glide (glideprof.mjs): 19.5 % of the main thread asking the land
+        its height, 8 % of it the map painting its tiles — their heights now come from a worker (the same
+        tiles to the pixel), 9.5 %. Hidden giants' matrices are no longer made every frame (2,585 -> 1,952
+        objects walked a frame). Tried and dropped: scaling the land's making by the frame's room — the
+        throttled runs' own spread (129-221 long frames, the same build) was bigger than any effect.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
