@@ -16,6 +16,7 @@
 
 import { actionOf } from './input'
 import { shown } from './water-view'
+import { Lattice, type LatticeReq } from './lattice'
 import * as THREE from 'three'
 import { inBasin, WORLD_HALF, type Lake, type RegionName, type Terrain } from '@titans/shared'
 
@@ -84,7 +85,9 @@ export class WorldMap {
   private readonly ink = document.createElement('canvas')
   private readonly tiles = new Map<string, HTMLCanvasElement>()
   private wanted: string[] = []
-  private building: { key: string; L: number; tx: number; tz: number; canvas: HTMLCanvasElement; row: number; rowZ?: number } | null = null
+  private building: { key: string; L: number; tx: number; tz: number; canvas: HTMLCanvasElement; row: number; rowZ?: number; req?: LatticeReq; h?: Float64Array; useDelta?: boolean } | null = null
+  /** The tiles' base heights, made in a worker (lattice.ts) — the same numbers, off this thread. */
+  private lattice: Lattice | null = null
   /** A row of heights, and the next (shared between neighbouring pixels while painting). */
   private readonly rowA = new Float64Array(TILE + 1)
   private readonly rowB = new Float64Array(TILE + 1)
@@ -367,15 +370,32 @@ export class WorldMap {
       // (A step of at least 2 m is one pixel: the east and south neighbours' heights are the
       // next pixel's and the next row's — sampled once and shared, not three times a pixel.)
       const share = m >= 2
+      // (Its base heights, the whole tile's at once, from the worker — the land's own changes added here:
+      // asked of the land a pixel at a time, a tile was 66,000 noise samples on this thread, 8 % of a slow
+      // CPU's time while travelling, the minimap filling in; qa/cycle7/glideprof.mjs, 2026-12-20. Not come
+      // yet, nothing else this frame; late, made here.)
+      const N = TILE + 1
+      if (share && !b.h) {
+        b.req ??= (this.lattice ??= new Lattice(this.terrain.base)).request(x0 + 0.5 * m, z0 + 0.5 * m, N, m)
+        if (!b.req.h) {
+          if (performance.now() - b.req.at < 400) return
+          b.req.now()
+        }
+        b.h = b.req.h!
+        b.useDelta = this.terrain.delta.touches(x0, z0, span + m)
+      }
       while (b.row < TILE && performance.now() - t0 < budgetMs) {
         const img = ctx.createImageData(TILE, 1)
         const z = z0 + (b.row + 0.5) * m
         if (share) {
-          if (b.rowZ !== z) {
-            for (let i = 0; i <= TILE; i++) this.rowA[i] = this.terrain.heightAt(x0 + (i + 0.5) * m, z)
-          } else this.rowA.set(this.rowB)
-          for (let i = 0; i <= TILE; i++) this.rowB[i] = this.terrain.heightAt(x0 + (i + 0.5) * m, z + m)
-          b.rowZ = z + m
+          const h = b.h!
+          const d = this.terrain.delta
+          const o = b.row * N
+          for (let i = 0; i <= TILE; i++) {
+            const x = x0 + (i + 0.5) * m
+            this.rowA[i] = h[o + i] + (b.useDelta ? d.sample(x, z) : 0)
+            this.rowB[i] = h[o + N + i] + (b.useDelta ? d.sample(x, z + m) : 0)
+          }
         }
         for (let i = 0; i < TILE; i++) {
           const [r, g, bl] = share ? this.paint(x0 + (i + 0.5) * m, z, m, lakes, this.rowA[i], this.rowA[i + 1], this.rowB[i]) : this.paint(x0 + (i + 0.5) * m, z, m, lakes)
