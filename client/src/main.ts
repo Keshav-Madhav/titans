@@ -5670,7 +5670,19 @@ function frameBody(now: number): void {
  * buffers, 32 MB, and a dozen programs' first use, one frame of 300-590 ms (qa/cycle7/firstbuf.mjs,
  * firstprog.mjs, 2026-11-22). (Half-float, as the frame's own target: the same program variants.)
  */
-const uploadTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+// (Made as the frame's own target is — its multisampling and its float depth — only 1×1: the GPU's pipeline
+// for each thing is made per sample count and depth format, not size. Drawn into a plain 1×1 one, the real
+// pipelines were still made on first sight: the first giant to come into view, 66 ms;
+// qa/cycle7/firstsight.mjs, 2026-12-20.)
+const uploadTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: post.composer.renderTarget1.samples, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) })
+/** The upload target's multisampling kept as the frame's (the quality level can change it). */
+function matchUploadTarget(): void {
+  const want = post.composer.renderTarget1.samples
+  if (uploadTarget.samples !== want) {
+    uploadTarget.samples = want
+    uploadTarget.dispose()
+  }
+}
 function firstDraw(): void {
   // (Only what is shown — in view or not: hidden things — far giants faded from the skyline, the made
   // stand-ins, what waits to be revealed — go up when they first show. Shown too, they held ~110 MB
@@ -5682,6 +5694,16 @@ function firstDraw(): void {
       o.frustumCulled = false
     }
   })
+  // (And the giants out of view, which cullGiants hides by the frame — not hidden for good: none in view at
+  // the start, the first to come into view made every program and pipeline of theirs then, 66 ms. Those
+  // kept off the skyline stay hidden.)
+  const giantsShown: THREE.Object3D[] = []
+  for (const t of [...[...titans.values()].map((a) => a.titan), ...farGiants, ...herd.giants, wader])
+    if (!t.group.visible && t.group.userData.skyOk !== false) {
+      t.group.visible = true
+      giantsShown.push(t.group)
+    }
+  matchUploadTarget()
   const prevTarget = renderer.getRenderTarget()
   renderer.setRenderTarget(uploadTarget)
   try {
@@ -5690,6 +5712,7 @@ function firstDraw(): void {
   } finally {
     renderer.setRenderTarget(prevTarget)
     for (const o of culled) o.frustumCulled = true
+    for (const o of giantsShown) o.visible = false
   }
   // The soft layers, every one — hidden, or with nothing to draw yet — drawn once (a triangle of each) into
   // the frame's own target: a program made is not enough; the first draw in its own state (its blending,
@@ -5733,6 +5756,7 @@ function firstDraw(): void {
  *  so their shadow pass's programs are made there and not in the frame they first come into view. (The
  *  shadow map is redrawn every frame: this pass's partial one is gone by the next.) */
 function firstDrawOf(roots: THREE.Object3D[]): void {
+  matchUploadTarget()
   const keep = new Set<THREE.Object3D>()
   for (const r of roots) r.traverse((o) => keep.add(o))
   const hidden: THREE.Object3D[] = []
