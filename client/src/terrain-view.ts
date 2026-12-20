@@ -184,6 +184,9 @@ export class TerrainView {
   }
   private want: Set<number> | null = null
   private readonly wantSet = new Set<number>()
+  private readonly lastDesired: number[] = []
+  private readonly keepScratch: number[] = []
+  private readonly underScratch: number[] = []
   private frame = 0
   private desired: number[] = []
   stats = { shown: 0, built: 0, queued: 0, buildMs: 0 }
@@ -252,10 +255,21 @@ export class TerrainView {
     const desired = this.desired
     desired.length = 0
     this.collect(0, 0, 0, cam, desired)
-    // (One set, emptied and filled each frame: made new every frame, ~25 MB of garbage in 15 s walking.)
+    // (One set, filled again only when the cover wanted has changed — most frames it has not: made new
+    // every frame it was ~25 MB of garbage in 15 s walking, and emptied and refilled ~18 MB — emptying a
+    // set makes it a new table, and refilling grows it again; qa/cycle7/allocs.mjs, 2026-12-21.)
     const want = this.wantSet
-    want.clear()
-    for (let i = 0; i < desired.length; i++) want.add(desired[i])
+    const last = this.lastDesired
+    let same = last.length === desired.length
+    for (let i = 0; same && i < desired.length; i++) same = last[i] === desired[i]
+    if (!same) {
+      want.clear()
+      last.length = 0
+      for (let i = 0; i < desired.length; i++) {
+        want.add(desired[i])
+        last.push(desired[i])
+      }
+    }
     this.want = want
 
     // Build queue: missing or dirty desired chunks, nearest first.
@@ -388,14 +402,19 @@ export class TerrainView {
    * replacements stay hidden until then.
    */
   private reconcile(want: Set<number>): void {
-    const show = new Set<number>()
-    const blocked = new Set<number>()
+    // (The cover kept as it was when it comes out the same — most frames: a new set of it every frame, and
+    // the outdated ones' lists, were ~18 MB of garbage in 15 s walking the Grove; 2026-12-21. Built new
+    // only when it differs, as before.)
+    const keep = this.keepScratch
+    keep.length = 0
+    let blocked: Set<number> | null = null
     for (const key of this.shown) {
       if (want.has(key)) continue
       const s = this.chunks.get(key)
       if (!s || !this.has(s)) continue
       let ready = true
-      const under: number[] = []
+      const under = this.underScratch
+      under.length = 0
       for (const k of this.desired) {
         const d = this.chunks.get(k)!
         if (this.isAncestor(d, s) || this.isAncestor(s, d)) {
@@ -404,13 +423,32 @@ export class TerrainView {
         }
       }
       if (!ready || under.length === 0) {
-        show.add(key)
-        for (const k of under) blocked.add(k)
+        keep.push(key)
+        if (under.length > 0) {
+          blocked ??= new Set<number>()
+          for (const k of under) blocked.add(k)
+        }
       }
     }
+    // The same as on screen? (Every one kept is on screen already: they come from it.)
+    let n = keep.length
+    let same = true
     for (const k of this.desired) {
       const c = this.chunks.get(k)!
-      if (this.has(c) && !blocked.has(k)) show.add(k)
+      if (!this.has(c) || (blocked && blocked.has(k))) continue
+      n++
+      if (!this.shown.has(k)) {
+        same = false
+        break
+      }
+    }
+    let show = this.shown
+    if (!same || n !== this.shown.size) {
+      show = new Set<number>(keep)
+      for (const k of this.desired) {
+        const c = this.chunks.get(k)!
+        if (this.has(c) && !(blocked && blocked.has(k))) show.add(k)
+      }
     }
     for (const c of this.chunks.values()) if (this.has(c)) this.setShown(c, show.has(c.key))
     this.shown = show

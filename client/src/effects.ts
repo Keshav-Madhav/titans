@@ -6,7 +6,7 @@
 
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { mulberry32 } from '@titans/shared'
+import { mulberry32, type Terrain } from '@titans/shared'
 
 const DUST = 260
 const ROCKS = 360
@@ -75,9 +75,28 @@ interface Rock {
   size: number
   age: number
   life: number
+  /** Where its ground was last asked (x, z) and the land's base height there. */
+  gx: number
+  gz: number
+  gb: number
 }
 
 export class Effects {
+  /**
+   * The ground under a thrown stone: the land's base height kept while the stone lies still (a landed
+   * one asked the land every frame of its 16 s — ~12 MB of garbage in 15 s walking the Grove,
+   * qa/cycle7/allocs.mjs, 2026-12-21); the base is the seed's alone, the delta (footprints, craters) read
+   * live — the same number as `terrain.heightAt`.
+   */
+  private groundOf(s: Rock): number {
+    if (s.gx !== s.x || s.gz !== s.z) {
+      s.gx = s.x
+      s.gz = s.z
+      s.gb = this.terrain.base.height(s.x, s.z)
+    }
+    return s.gb + this.terrain.delta.sample(s.x, s.z)
+  }
+
   readonly group = new THREE.Group()
   private readonly dust: THREE.InstancedMesh
   private readonly alpha: THREE.InstancedBufferAttribute
@@ -96,7 +115,7 @@ export class Effects {
   private readonly v = new THREE.Vector3()
   private readonly s = new THREE.Vector3()
 
-  constructor(private readonly groundAt: (x: number, z: number) => number) {
+  constructor(private readonly terrain: Terrain) {
     const plane = new THREE.PlaneGeometry(1, 1)
     this.dust = new THREE.InstancedMesh(plane, dustMaterial(), DUST)
     this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(DUST), 1)
@@ -133,7 +152,7 @@ export class Effects {
     this.rocks.castShadow = true
     this.rocks.frustumCulled = false
     for (let i = 0; i < ROCKS; i++) {
-      this.stones.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, spin: 0, size: 0, age: 1, life: 1 })
+      this.stones.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, spin: 0, size: 0, age: 1, life: 1, gx: NaN, gz: NaN, gb: 0 })
       this.rocks.setMatrixAt(i, this.m.makeScale(0, 0, 0))
     }
     this.group.add(this.dust, this.rocks)
@@ -348,7 +367,7 @@ export class Effects {
       const s = this.stones[i]
       if (s.age >= s.life) continue
       s.age += dt
-      const ground = this.groundAt(s.x, s.z)
+      const ground = this.groundOf(s)
       if (s.y > ground + s.size * 0.5 || s.vy > 0) {
         s.vy -= 9.8 * dt
         s.x += s.vx * dt

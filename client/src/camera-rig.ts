@@ -116,7 +116,16 @@ export class CameraRig {
    * land's back faces to the sky — tour review, 2026-11-06, a ledge at the Old Wood's cliffs).
    */
   meshStep = 1
-  private readonly corners = new Map<number, number>()
+  /**
+   * The land's base height at the grid corners the camera has asked for, (x, z, base) a slot, kept across
+   * frames: the camera moves a little a frame and asks for nearly the same corners again — made new each
+   * frame they were ~17 MB of garbage in 15 s walking the Grove (qa/cycle7/allocs.mjs, 2026-12-21), and a
+   * map of them boxed every key and height. Each slot keeps its own x and z, so two corners never share
+   * one; the base is the seed's alone, the delta (footprints, craters) read live — the same number as
+   * `terrain.heightAt`.
+   */
+  private readonly cornerBase = new Float64Array(2048 * 3).fill(NaN)
+  private cornerOf: unknown = null
   /** How far the camera is raised over the focus where there is no room for it (eased). */
   private lift = 0
   /** Set while a bow is drawn: the camera holds still under the aim (no rising, see update). */
@@ -172,15 +181,21 @@ export class CameraRig {
     // ground, the screen white; nor the grid's highest corner — over-cautious, it pulled the camera in at
     // every hollow, and the bow's aim was 33° off at the bell.)
     const s = this.meshStep
-    // (The grid's corners, each worked out once a frame: the probes below ask for the same few
-    // corners over and over — ~140 calls of the land's noise a frame, the second-biggest caller.)
-    const memo = this.corners
-    memo.clear()
+    // (The grid's corners' base heights kept — above: the probes below ask for the same few corners
+    // over and over — ~140 calls of the land's noise a frame, the second-biggest caller.)
+    const cb = this.cornerBase
+    if (this.cornerOf !== terrain.base) {
+      cb.fill(NaN)
+      this.cornerOf = terrain.base
+    }
     const corner = (x: number, z: number): number => {
-      const k = (x + 40000) * 80000 + (z + 40000)
-      let h = memo.get(k)
-      if (h === undefined) memo.set(k, (h = terrain.heightAt(x, z)))
-      return h
+      const o = ((Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) & 2047) * 3
+      if (cb[o] !== x || cb[o + 1] !== z) {
+        cb[o] = x
+        cb[o + 1] = z
+        cb[o + 2] = terrain.base.height(x, z)
+      }
+      return cb[o + 2] + terrain.delta.sample(x, z)
     }
     const drawn = (x: number, z: number): number => {
       const x0 = Math.floor(x / s) * s
