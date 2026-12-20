@@ -141,7 +141,7 @@ import { installSkin } from './ui-skin'
 import { Wake } from './wake'
 import { Pause } from './pause'
 import { Tips } from './tips'
-import { Quality } from './quality'
+import { Quality, startLevel } from './quality'
 import { fogSun, fogSunHold, installAtmosphere, setFogSun } from './atmosphere'
 import { weatheredStone } from './weathered-stone'
 import { Post, bloomSize, raysSize, sceneSoft } from './post'
@@ -199,7 +199,10 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.15, 9
 
 const terrain = new Terrain(WORLD_SEED)
 // The ground's textures load under the loading screen, before anything is built.
-const [terrainTex] = await Promise.all([loadTerrainTextures(renderer), loadIcons()])
+// (At the Lowest detail — chosen from the machine before anything is built, quality.ts — the ground's texture
+// layers at half the side: a quarter of their memory, on the machines with the least of it.)
+const startDetail = /^[0-3]$/.test(params.get('quality') ?? '') ? Number(params.get('quality')) : startLevel(renderer.getContext())
+const [terrainTex] = await Promise.all([loadTerrainTextures(renderer, undefined, startDetail >= 3 ? 512 : 1024), loadIcons()])
 const terrainView = new TerrainView(terrain, WORLD_SEED, terrainTex)
 setGiantSkin(terrainTex)
 scene.add(terrainView.group)

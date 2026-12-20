@@ -60,30 +60,35 @@ export interface TerrainTextures {
   normal: THREE.DataArrayTexture
 }
 
-async function pixels(url: string, ctx: CanvasRenderingContext2D): Promise<Uint8ClampedArray> {
+async function pixels(url: string, ctx: CanvasRenderingContext2D, size: number): Promise<Uint8ClampedArray> {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`terrain texture ${url}: ${res.status}`)
   const bitmap = await createImageBitmap(await res.blob())
-  ctx.drawImage(bitmap, 0, 0, SIZE, SIZE)
+  ctx.drawImage(bitmap, 0, 0, size, size)
   bitmap.close()
-  return ctx.getImageData(0, 0, SIZE, SIZE).data
+  return ctx.getImageData(0, 0, size, size).data
 }
 
 /** Load every layer into two texture arrays (colour in sRGB; normal XY + height, linear). */
-export async function loadTerrainTextures(renderer: THREE.WebGLRenderer, base = `${import.meta.env.BASE_URL}tex/`): Promise<TerrainTextures> {
+/**
+ * `size`: each layer's side. 1024, or 512 at the Lowest detail (quality.ts): 16 layers, colour and normal, are
+ * ~170 MB of GPU memory at 1024 with their mipmaps and as much again held on the CPU for three to upload
+ * from — on a laptop whose integrated graphics share 4 GB with everything else, a quarter of that.
+ */
+export async function loadTerrainTextures(renderer: THREE.WebGLRenderer, base = `${import.meta.env.BASE_URL}tex/`, size = SIZE): Promise<TerrainTextures> {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = SIZE
+  canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  const layer = SIZE * SIZE * 4
+  const layer = size * size * 4
   const color = new Uint8Array(layer * LAYERS.length)
   const normal = new Uint8Array(layer * LAYERS.length)
   for (let i = 0; i < LAYERS.length; i++) {
-    color.set(await pixels(`${base}${LAYERS[i]}_c.jpg`, ctx), i * layer)
-    normal.set(await pixels(`${base}${LAYERS[i]}_n.jpg`, ctx), i * layer)
+    color.set(await pixels(`${base}${LAYERS[i]}_c.jpg`, ctx, size), i * layer)
+    normal.set(await pixels(`${base}${LAYERS[i]}_n.jpg`, ctx, size), i * layer)
   }
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy())
   const make = (data: Uint8Array, srgb: boolean) => {
-    const t = new THREE.DataArrayTexture(data, SIZE, SIZE, LAYERS.length)
+    const t = new THREE.DataArrayTexture(data, size, size, LAYERS.length)
     t.format = THREE.RGBAFormat
     t.type = THREE.UnsignedByteType
     t.wrapS = t.wrapT = THREE.RepeatWrapping

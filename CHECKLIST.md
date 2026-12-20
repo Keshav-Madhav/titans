@@ -663,6 +663,11 @@ Each phase ends playable. Phases are in PLAN.md §6.
         paler than the sky away from it). The air now darkens away from the sun while the sun is within a few
         degrees of the horizon (up to 65 %): the ranges dark against the dawn; toward the sun, and by full
         day or night, as before.
+        Memory for the weakest machines: the ground's 16 texture layers (colour and normal) are 128 MB at 1024 —
+        ~170 MB of GPU memory with mipmaps, and three keeps the source on the CPU as well; at the Lowest detail
+        (picked from the machine before loading) they load at 512, a quarter. The nearest ground a little softer,
+        matching the Lowest's lower resolution. (Dropping the CPU copies after upload would save as much again,
+        but nothing restores a lost WebGL context yet: three re-uploads from them.)
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
