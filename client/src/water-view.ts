@@ -364,9 +364,18 @@ export class WaterView {
           // to 85% it lay round a gently sloping bank as a thick white band — paper, or snow — and
           // far off it thickened into a white stroke; it fades with distance now.)
           float wFoamFar = 1.0 - smoothstep(60.0, 220.0, distance(vWaterW, cameraPosition));
-          float wFoam = (1.0 - smoothstep(0.0, 0.08, wDepth)) * smoothstep(0.5, 0.75, wFoamN + (0.08 - wDepth) * 2.0) * step(-0.05, wDepth) * wFoamFar;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.86), wFoam * 0.55);
-          diffuseColor.a = max(diffuseColor.a, wFoam * 0.5 * wMask);`,
+          // (A band of the same width on any bank: the depth over the bed's slope is the distance from the
+          // waterline. Cut by a threshold on noise, a long smooth shore came out in even dashes — a road's
+          // painted line round a pond, tour seed 66; by depth alone, a gentle bank's band was metres wide.)
+          vec2 wUv = (vWaterW.xz - uBedO) / uBedS;
+          vec2 wE = 1.0 / uBedS;
+          vec2 wG = vec2(texture2D(uBed, wUv + vec2(wE.x, 0.0)).r - texture2D(uBed, wUv - vec2(wE.x, 0.0)).r, texture2D(uBed, wUv + vec2(0.0, wE.y)).r - texture2D(uBed, wUv - vec2(0.0, wE.y)).r);
+          float wShore = max(0.0, wDepth) / max(0.03, 0.5 * length(wG));
+          // (And faint, in patches: a still pond hardly foams — at full strength the even band was a white
+          // outline drawn round it.)
+          float wFoam = (1.0 - smoothstep(0.1, 0.6, wShore)) * (0.1 + 0.9 * smoothstep(0.35, 0.85, wFoamN)) * step(-0.05, wDepth) * wFoamFar;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.86), wFoam * 0.2);
+          diffuseColor.a = max(diffuseColor.a, wFoam * 0.25 * wMask);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
