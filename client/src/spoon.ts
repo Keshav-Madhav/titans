@@ -109,7 +109,9 @@ export function spoonGeometry(tilt: THREE.Matrix4): THREE.BufferGeometry {
   innerFlag.fill(1, 0, outB)
   bowl.setAttribute('aInner', new THREE.BufferAttribute(innerFlag, 1))
   bowl.setIndex(idx)
-  parts.push(bowl.toNonIndexed())
+  // (Indexed, its normals averaged: made non-indexed, every facet shaded flat — stripes down the inner wall —
+  // and five times the vertices.)
+  parts.push(bowl)
   // The handle: a bar bent along its centre line, widening to a rounded end; a domed top with a raised bead
   // along each edge (relief in real metres — 1-2 % of its width does not show).
   const handle = new THREE.BoxGeometry(HL, HANDLE_T, 1, 90, 1, 8)
@@ -128,7 +130,7 @@ export function spoonGeometry(tilt: THREE.Matrix4): THREE.BufferGeometry {
     hp.setXYZ(i, H0 + t * HL, y, zr * (w / 2))
   }
   handle.setAttribute('aInner', new THREE.BufferAttribute(new Float32Array(hp.count), 1))
-  parts.push(handle.toNonIndexed())
+  parts.push(handle)
   const geo = mergeGeometries(parts.map((g) => (g.getAttribute('uv') && g.deleteAttribute('uv'), g.getAttribute('normal') && g.deleteAttribute('normal'), g)))!
   geo.translate(-OX, 0, 0)
   geo.applyMatrix4(tilt)
