@@ -688,6 +688,18 @@ Each phase ends playable. Phases are in PLAN.md §6.
         Undercroft, the lantern paths, the Comb, the Hourglass). Indexed where every attribute is equal — each
         triangle shades as before (21 views before/after; the Comb's facets kept by joining after its normals):
         215.8 MB, 31 MB less. The Spoon indexed too: smooth metal, 45,528 vertices to 8,278.
+        The start, timed by part (bootCost): the cairns' search 170 -> 95 ms (one pass over the land, a
+        march that stops under the best top so far; the same ten places), the Thimble's mesh made once per
+        point (and a seam it never closed: its last column stood up to 0.41 m off the first).
+        First sight: gliding over the Grove, one frame of 50-200 ms where the Mire's pools came into view —
+        the soft layers compiled against the land's lights though drawn without any, and a program's first
+        draw in its own state still costs (the pools drawn once at the start now); the first giant to come
+        into view, 66 ms (giants out of view were never drawn at the start, and the start's target was not
+        multisampled like the frame's). Now no hidden thing costs over 0.1 ms on first sight (firstsight.mjs);
+        +3-4 MB of GPU buffers, the start unchanged.
+        The fps gate (frames paced by a timer) hung for 31 minutes: the camera's pull-in began at Infinity on a
+        first update, and the trees' search over cells to Infinity never ended. Fixed at the camera, and every
+        such search now returns on a position that is not a number.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
