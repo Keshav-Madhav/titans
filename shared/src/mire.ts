@@ -39,7 +39,9 @@ export function poolInCell(cx: number, cz: number): Pool | null {
 export function poolBowl(x: number, z: number): number {
   const p = poolInCell(Math.floor(x / POOL_CELL), Math.floor(z / POOL_CELL))
   if (!p) return 0
-  const d = Math.hypot(x - p.x, z - p.z) / p.r + 0.28 * shore(x * 0.045, z * 0.045) + 0.1 * shore(x * 0.13 + 7, z * 0.13)
+  const px = x - p.x
+  const pz = z - p.z
+  const d = Math.sqrt(px * px + pz * pz) / p.r + 0.28 * shore(x * 0.045, z * 0.045) + 0.1 * shore(x * 0.13 + 7, z * 0.13)
   if (d >= 1.3) return 0
   // A flat floor, a soft bank.
   const t = Math.min(1, Math.max(0, (1.3 - d) / 0.5))

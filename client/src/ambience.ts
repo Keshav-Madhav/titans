@@ -40,11 +40,15 @@ export class Ambience {
   /** A few of the fireflies carry a real light (the grass round them glows as they blink). */
   private readonly flyLights: THREE.PointLight[] = []
   private readonly butter: THREE.InstancedMesh
-  private readonly butterState: Array<{ x: number; y: number; z: number; a: number; ph: number; hue: number }> = []
+  // (gx, gz: where the ground under it was last looked up; gy: that ground, NaN where it hides — the land is
+  // asked again only once it has moved a little: 360 fireflies asked twice a frame was ~720 height samples.)
+  private readonly butterState: Array<{ x: number; y: number; z: number; a: number; ph: number; hue: number; gx: number; gz: number; gy: number }> = []
   private readonly circlers: THREE.InstancedMesh
   private readonly flushed: THREE.InstancedMesh
   private readonly hares: THREE.InstancedMesh
-  readonly hareState: Array<{ x: number; z: number; a: number; run: number; hop: number; zig: number }> = []
+  /** Each firefly's ground: where it was looked up (x, z) and its height (NaN: hidden). */
+  private flyGround: Float32Array
+  readonly hareState: Array<{ x: number; z: number; a: number; run: number; hop: number; zig: number; gx: number; gz: number; gy: number }> = []
   private readonly flushState: Array<{ p: THREE.Vector3; v: THREE.Vector3; age: number; size: number }> = []
   private flushClock = 8
   private time = 0
@@ -76,6 +80,7 @@ export class Ambience {
     // Fireflies.
     this.flyPos = new Float32Array(FIREFLIES * 3)
     this.flyPhase = new Float32Array(FIREFLIES)
+    this.flyGround = new Float32Array(FIREFLIES * 3).fill(NaN)
     for (let i = 0; i < FIREFLIES; i++) {
       this.flyPos.set([(this.rand() - 0.5) * 2 * FLY_R, 1, (this.rand() - 0.5) * 2 * FLY_R], i * 3)
       this.flyPhase[i] = this.rand() * 100
@@ -142,7 +147,7 @@ export class Ambience {
     const col = new THREE.Color()
     for (let i = 0; i < BUTTERFLIES; i++) {
       const hue = [0.12, 0.08, 0.15, 0.58, 0.02][i % 5]
-      this.butterState.push({ x: (this.rand() - 0.5) * 2 * BUTTER_R, y: 0.8, z: (this.rand() - 0.5) * 2 * BUTTER_R, a: this.rand() * 6.28, ph: this.rand() * 10, hue })
+      this.butterState.push({ x: (this.rand() - 0.5) * 2 * BUTTER_R, y: 0.8, z: (this.rand() - 0.5) * 2 * BUTTER_R, a: this.rand() * 6.28, ph: this.rand() * 10, hue, gx: NaN, gz: NaN, gy: NaN })
       this.butter.setColorAt(i, col.setHSL(hue, 0.55, 0.62, THREE.SRGBColorSpace)) // (sRGB: as linear numbers the wings came out washed-out pastel)
     }
     this.group.add(this.butter)
@@ -165,7 +170,7 @@ export class Ambience {
     this.hares = new THREE.InstancedMesh(hare, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), HARES)
     this.hares.frustumCulled = false
     this.hares.castShadow = true
-    for (let i = 0; i < HARES; i++) this.hareState.push({ x: (this.rand() - 0.5) * 2 * HARE_R, z: (this.rand() - 0.5) * 2 * HARE_R, a: this.rand() * 6.28, run: 0, hop: 0, zig: 0 })
+    for (let i = 0; i < HARES; i++) this.hareState.push({ x: (this.rand() - 0.5) * 2 * HARE_R, z: (this.rand() - 0.5) * 2 * HARE_R, a: this.rand() * 6.28, run: 0, hop: 0, zig: 0, gx: NaN, gz: NaN, gy: NaN })
     this.group.add(this.hares)
   }
 
@@ -221,8 +226,12 @@ export class Ambience {
           h.z += Math.cos(h.a) * 11 * dt
           hopY = Math.abs(Math.sin(h.hop)) * 0.35
         } else if (this.rand() < dt * 0.15) h.a += (this.rand() - 0.5) * 1.5
-        const live = this.lush(h.x, h.z) > 0.5
-        const y = live ? this.terrain.heightAt(h.x, h.z) + hopY : -1e4
+        if (!(Math.abs(h.x - h.gx) + Math.abs(h.z - h.gz) < 0.25)) {
+          h.gx = h.x
+          h.gz = h.z
+          h.gy = this.lush(h.x, h.z) > 0.5 ? this.terrain.heightAt(h.x, h.z) : NaN
+        }
+        const y = h.gy === h.gy ? h.gy + hopY : -1e4
         _q.setFromAxisAngle(_up, h.a)
         _m.compose(_p.set(h.x, y, h.z), _q, _s.set(1, h.run > 0 ? 0.85 : 1, h.run > 0 ? 1.25 : 1))
         this.hares.setMatrixAt(i, _m)
@@ -262,10 +271,16 @@ export class Ambience {
         if (z - camera.z > FLY_R) z -= 2 * FLY_R
         else if (camera.z - z > FLY_R) z += 2 * FLY_R
         // Where the land is not lush (sand, rock), they hide underground.
-        const live = this.lush(x, z) > 0.35
+        const G = this.flyGround
+        if (!(Math.abs(x - G[i * 3]) + Math.abs(z - G[i * 3 + 1]) < 0.5)) {
+          G[i * 3] = x
+          G[i * 3 + 1] = z
+          G[i * 3 + 2] = this.lush(x, z) > 0.35 ? this.terrain.heightAt(x, z) : NaN
+        }
+        const gy = G[i * 3 + 2]
         p[i * 3] = x
         p[i * 3 + 2] = z
-        p[i * 3 + 1] = live ? this.terrain.heightAt(x, z) + 0.4 + (0.5 + 0.5 * Math.sin(this.time * 0.5 + ph)) * 2.2 : -1e4
+        p[i * 3 + 1] = gy === gy ? gy + 0.4 + (0.5 + 0.5 * Math.sin(this.time * 0.5 + ph)) * 2.2 : -1e4
       }
       ;(this.fly.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
       // The lit ones: the nearest few to you, glowing as they blink (the same blink as the shader's).
@@ -289,8 +304,12 @@ export class Ambience {
         else if (camera.x - b.x > BUTTER_R) b.x += 2 * BUTTER_R
         if (b.z - camera.z > BUTTER_R) b.z -= 2 * BUTTER_R
         else if (camera.z - b.z > BUTTER_R) b.z += 2 * BUTTER_R
-        const live = this.lush(b.x, b.z) > 0.35
-        const y = live ? this.terrain.heightAt(b.x, b.z) + 0.6 + 0.5 * Math.abs(Math.sin(this.time * 1.3 + b.ph)) : -1e4
+        if (!(Math.abs(b.x - b.gx) + Math.abs(b.z - b.gz) < 0.5)) {
+          b.gx = b.x
+          b.gz = b.z
+          b.gy = this.lush(b.x, b.z) > 0.35 ? this.terrain.heightAt(b.x, b.z) : NaN
+        }
+        const y = b.gy === b.gy ? b.gy + 0.6 + 0.5 * Math.abs(Math.sin(this.time * 1.3 + b.ph)) : -1e4
         const flap = Math.sin(this.time * 18 + b.ph * 7) * 1.1
         _q.setFromAxisAngle(_up, b.a)
         // The wings fold up together over the back: seen from the side they close to a line (the x

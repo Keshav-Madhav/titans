@@ -40,7 +40,43 @@ const LEVELS: Level[] = [
   { splitK: 1.0, farSplitK: 3, res: 64, shadow: 4096, veg: [260, 1400, 110] },
   { splitK: 1.0, farSplitK: 2.5, res: 64, shadow: 2048, veg: [180, 900, 75] },
   { splitK: 1.0, farSplitK: 2.0, res: 32, shadow: 1024, veg: [110, 480, 40] },
+  // Lowest (user, 2026-11-30: "low or even medium end devices may die"): for integrated graphics and
+  // phones — the land coarser, the trees to 320 m, the grass ring 28 m, no multisampling (post.ts), and
+  // the resolution may go down to half.
+  { splitK: 0.85, farSplitK: 1.6, res: 32, shadow: 1024, veg: [80, 320, 28] },
 ]
+
+/**
+ * Where to start, from what the machine says it is — before the world is built, so a weak machine is
+ * not first made to build the High world (1.4 km of trees, a 4096 shadow map) and then pull it down
+ * window by window with a rebuild at each step. The governor still moves it either way after.
+ */
+export function startLevel(gl: WebGLRenderingContext | WebGL2RenderingContext): number {
+  let r = ''
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    r = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '')
+  } catch {
+    r = ''
+  }
+  r = r.toLowerCase()
+  const cores = navigator.hardwareConcurrency || 4
+  const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8
+  const touchOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
+  let level = 0
+  // Software drawing, phones' GPUs, the older Intel chips most cheap laptops carry.
+  if (/swiftshader|llvmpipe|software|basic render|mali|adreno|powervr|videocore|intel\(r\) (hd|uhd) graphics|intel hd|\bgma\b/.test(r)) level = 3
+  // Other integrated graphics: Intel Iris, AMD's in its processors, entry discrete cards of old.
+  else if (/intel|iris|radeon\(tm\) graphics|radeon graphics|\bvega\b|geforce (gt|mx) ?\d|geforce gtx (6|7|9)\d\d\b|radeon r[5-7]\b/.test(r)) level = 2
+  // The first Apple chips without Pro/Max, and Safari, which says only "Apple GPU" (a Mac or a phone).
+  // The first Apple chips without Pro/Max, and Safari, which says only "Apple GPU" (a Mac or a phone);
+  // the slower discrete cards still about.
+  else if (/apple m[12](?! (pro|max|ultra))|apple gpu|geforce gtx (1050|1060|1650)|radeon rx [45]\d0\b/.test(r)) level = 1
+  if (cores <= 2 || mem <= 2) level = Math.max(level, 3)
+  else if (cores <= 4 || mem <= 4) level = Math.max(level, 2)
+  if (touchOnly) level = Math.max(level, 3)
+  return level
+}
 
 /** The frame time we hold (ms): 60 a second, a little slack. */
 const BUDGET = 17.6
@@ -69,6 +105,8 @@ export class Quality {
   private goodFor = 0
   private badAtFloor = 0
   private easyFor = 0
+  /** Windows running that were far over budget, held back by the GPU (frame). */
+  private farOver = 0
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -78,7 +116,7 @@ export class Quality {
     /** Set later (it is built after the governor). */
     public vegetation: { nearR: number; midR: number; grassR: number; markDirty?: unknown } | null = null,
   ) {
-    this.pinned = pin !== null && /^[012]$/.test(pin)
+    this.pinned = pin !== null && /^[0-3]$/.test(pin)
     // (The game is bound by work per pixel, so the pixel ratio is the big lever. Measured on a
     // MacBook-sized window, GPU time per frame on the Green: ratio 2 → 58 ms, 1.5 → 23 ms, 1 → 15 ms.
     // It starts at 1 and may rise to 1.5 when there is clear room — never 2 — the user, on an
@@ -89,7 +127,20 @@ export class Quality {
     this.maxDpr = Math.min(devicePixelRatio, 2)
     this.dpr = Math.min(this.maxDpr, 1)
     this.initGpuTimer()
-    this.apply(this.pinned ? Number(pin) : 0)
+    const start = this.pinned ? Number(pin) : startLevel(renderer.getContext())
+    // (The Lowest starts below the screen's resolution too: the machines it is for are fill-bound first.)
+    if (start >= 3 && !this.pinned) this.dpr = Math.min(this.dpr, 0.75)
+    this.apply(start)
+  }
+
+  /** Draw the sun's shadow map every this many frames (2 at the Lowest: half its draws, a frame's lag). */
+  get shadowEvery(): number {
+    return this.level >= 3 ? 2 : 1
+  }
+
+  /** The lowest pixel ratio the governor goes to: half at the Lowest detail. */
+  private floor(): number {
+    return this.level >= 3 ? 0.5 : DPR_FLOOR
   }
 
   /** Told after every change of level or resolution (the post pipeline follows the size). */
@@ -108,7 +159,7 @@ export class Quality {
     // Real grass blades round you (grass.ts): 16 m at High, 10 at Medium and Low. (None at Low left the
     // Grove's floor bare tufts — and cost nothing measurable: Low at full resolution in the Grove ran
     // 15.7 ms a frame with a 10 m ring and 15.8 without, eight runs each; qa/cycle7/bladecost.mjs.)
-    grassQuality.bladeR = [16, 10, 10][level]
+    grassQuality.bladeR = [16, 10, 10, 6][level]
     // Ambient occlusion (ao.ts): on at High and Medium, off at Low (a full-screen pass at half size).
     aoSwitch.quality = level < 2
     this.terrain.splitK = L.splitK
@@ -239,10 +290,23 @@ export class Quality {
     this.lastWindow = { med, cpu: cpuMed, cpuBound }
     if (med > BUDGET) {
       this.goodFor = 0
-      if (this.fixedRes === null && this.dpr > DPR_FLOOR + 1e-3 && !cpuBound) {
+      // (Far over — twice the budget and more, 30 frames a second or worse — for two windows running and held
+      // back by the pixels: a step of detail at once, not three windows first at the lowest resolution; on a
+      // weak GPU every window of that was seconds of a game crawling. Not on one window, nor when the main
+      // thread is what is slow: right after a jump, the near trees filling in, even a fast machine has a
+      // window like that, and was dropped to Medium for it.)
+      this.farOver = med > BUDGET * 2 && !cpuBound ? this.farOver + 1 : 0
+      if (this.fixedDetail === null && this.farOver >= 2 && this.level < LEVELS.length - 1) {
+        this.farOver = 0
+        this.apply(this.level + 1)
+        this.badAtFloor = 0
+        if (this.fixedRes === null) this.setDpr(Math.max(this.floor(), this.dpr - DPR_STEP * 2))
+        return
+      }
+      if (this.fixedRes === null && this.dpr > this.floor() + 1e-3 && !cpuBound) {
         // Further over budget, a bigger step.
         const steps = med > BUDGET * 1.5 ? 2 : 1
-        this.setDpr(Math.max(DPR_FLOOR, this.dpr - DPR_STEP * steps))
+        this.setDpr(Math.max(this.floor(), this.dpr - DPR_STEP * steps))
       } else if (this.fixedDetail === null && ++this.badAtFloor >= 3 && this.level < LEVELS.length - 1) {
         // At the floor and still slow for three windows running: less detail, for good.
         this.apply(this.level + 1)
@@ -250,6 +314,7 @@ export class Quality {
       }
     } else {
       this.badAtFloor = 0
+      this.farOver = 0
       // Clear headroom for a steady stretch: a little sharper.
       if (med < BUDGET * 0.8) this.goodFor += span
       else this.goodFor = 0

@@ -97,7 +97,11 @@ export class BaseTerrain {
   private readonly canyon: Noise2
   private readonly w: RegionWeights = { valley: 0, forest: 0, desert: 0, ruins: 0, mire: 0 }
 
+  /** The seed it was made from (a worker makes its own copy from it). */
+  readonly seed: number
+
   constructor(seed: number) {
+    this.seed = seed
     this.regions = new Regions(seed)
     this.warp = makeSimplex2(seed)
     this.plains = makeSimplex2(seed + 101)
@@ -248,7 +252,7 @@ export class BaseTerrain {
       const p0d = HIGH.foot - 220, p0a = HIGH.a0 * R
       const p1d = HIGH.lip + 160, p1a = HIGH.a1 * R
       const sd = p1d - p0d, sa = p1a - p0a
-      const len = Math.hypot(sd, sa)
+      const len = Math.sqrt(sd * sd + sa * sa)
       const qd = d - p0d, qa = a * R - p0a
       const t = Math.min(1, Math.max(0, (qd * sd + qa * sa) / (len * len)))
       const side = Math.abs(qd * sa - qa * sd) / len
@@ -465,7 +469,7 @@ export function shoreSector(x: number, z: number): number {
 
 /** Is (x, z) out past the beach (where the sea may be)? (The water's edge itself is wherever the ground goes under SHORE.sea.) */
 export function seaward(x: number, z: number): boolean {
-  return shoreSector(x, z) > 0.02 && Math.hypot(x, z) > SHORE.coast - 1200
+  return shoreSector(x, z) > 0.02 && Math.sqrt(x * x + z * z) > SHORE.coast - 1200
 }
 
 /**

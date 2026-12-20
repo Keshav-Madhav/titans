@@ -35,6 +35,10 @@ const AXES: Array<[RegionName, number, number]> = [
   ['ruins', 0.866, -0.5],
 ]
 
+const [, FX, FZ] = AXES[0]
+const [, DX, DZ] = AXES[1]
+const [, RX, RZ] = AXES[2]
+
 /** The Green (the valley) gives way to the three lands between these distances (metres). */
 export const VALLEY_RADIUS: [number, number] = [800 * SPREAD, 1400 * SPREAD]
 
@@ -63,20 +67,34 @@ export class Regions {
     }
     // Each land claims the directions nearest its axis; the sixth power makes
     // the borders a few hundred metres wide instead of a smear.
+    // (Written out, not a loop over AXES: the tuple destructuring and the stores by a computed key boxed
+    // every number on the path every height sample takes. The same sums in the same order — the same bits.)
+    const fs = Math.max(0, (wx * FX + wz * FZ) / d + 0.5)
+    const ds = Math.max(0, (wx * DX + wz * DZ) / d + 0.5)
+    const rs = Math.max(0, (wx * RX + wz * RZ) / d + 0.5)
+    const fs2 = fs * fs
+    const ds2 = ds * ds
+    const rs2 = rs * rs
+    const fw = fs2 * fs2 * fs2
+    const dw = ds2 * ds2 * ds2
+    const rw = rs2 * rs2 * rs2
     let sum = 0
-    for (const [name, ax, az] of AXES) {
-      const s = Math.max(0, (wx * ax + wz * az) / d + 0.5)
-      const s2 = s * s
-      const w = s2 * s2 * s2
-      out[name] = w
-      sum += w
-    }
-    for (const [name] of AXES) out[name] = ((1 - valley) * out[name]) / sum
+    sum += fw
+    sum += dw
+    sum += rw
+    out.forest = ((1 - valley) * fw) / sum
+    out.desert = ((1 - valley) * dw) / sum
+    out.ruins = ((1 - valley) * rw) / sum
     // Marsh: patches of the Old Wood (not its inner edge) gone low and wet,
     // a few hundred metres across; and the one round the Drowned.
     const pn = this.marsh(x * 0.00075, z * 0.00075) + 0.35 * this.marsh(x * 0.0021 + 5.1, z * 0.0021 - 2.7)
     const patch = smoothstep(0.5, 0.66, pn) * smoothstep(3600, 4400, d)
-    const dd = Math.hypot(x - DROWNED_AT.x, z - DROWNED_AT.z)
+    // (sqrt, not Math.hypot, on this path — every height sample comes through here: hypot is a builtin call
+    // that boxed its result, ~70 MB of garbage in 15 s of walking, and is not required to round the same
+    // in every engine; a sum of squares and a sqrt are.)
+    const ddx = x - DROWNED_AT.x
+    const ddz = z - DROWNED_AT.z
+    const dd = Math.sqrt(ddx * ddx + ddz * ddz)
     const m = out.forest * Math.max(patch, 1 - smoothstep(DROWNED_AT.r * 0.7, DROWNED_AT.r, dd))
     out.mire = m
     out.forest -= m

@@ -21,6 +21,9 @@ const PER_CELL = 420
 const CAP = 38000
 /** New cells laid per frame (the rest wait a frame or two). */
 const FRESH_PER_FRAME = 3
+/** A grass cell's ground lattice: 1 m apart, a metre past each side (cell()). */
+const LN = CELL + 2
+const GL = new Float64Array(LN * LN)
 
 /** The blades: a canvas of thin curved strokes, light at the tips. */
 function bladesTexture(): THREE.CanvasTexture {
@@ -287,19 +290,22 @@ export class Grass {
   }
 
   /** How thick the grass is at (x, z): 0 … 1. */
-  private density(x: number, z: number, h: number, flat = false): number {
+  private density(x: number, z: number, h: number, flat = false, hx = NaN, hz = NaN): number {
     const b = this.biome
     // (flat: the plaza's stone, whose land underneath is the pit 70 m down — no slope from that.)
-    const slope = flat ? 0 : Math.hypot(this.terrain.heightAt(x + 1, z) - h, this.terrain.heightAt(x, z + 1) - h)
+    // (hx, hz: the ground a metre +x and +z, when the caller has them.)
+    if (!flat && hx !== hx) hx = this.terrain.heightAt(x + 1, z)
+    if (!flat && hz !== hz) hz = this.terrain.heightAt(x, z + 1)
+    const slope = flat ? 0 : Math.sqrt((hx - h) * (hx - h) + (hz - h) * (hz - h))
     if (slope > 0.75 || h > 330) return 0
     return (0.35 + 0.65 * b.meadow(x, z)) * (1 - 0.7 * b.forest(x, z)) * (1 - 0.97 * b.desert(x, z)) * (1 - slope * 1.2)
   }
 
-  private wet(x: number, z: number): boolean {
+  private wet(x: number, z: number, h: number): boolean {
     for (const l of this.lakes.lakes) {
       const b = l.basin
       if (x < b.x0 || z < b.z0 || x > b.x0 + b.w || z > b.z0 + b.h || l.level <= b.bottom + 0.2) continue
-      if (l.level > this.terrain.heightAt(x, z) - 0.05) return true
+      if (l.level > h - 0.05) return true
     }
     return false
   }
@@ -317,11 +323,31 @@ export class Grass {
     const v = new THREE.Vector3()
     const s = new THREE.Vector3()
     const tint = new THREE.Color()
+    // The ground under the cell on a 1 m lattice, read between its points: each of the 420 tufts asked
+    // the land three times or more (its height, a metre +x and +z for the slope, the water's edge) —
+    // ~1,500 samples, ~2.5 ms a cell, three cells a frame at a run: the grass was ~6 ms of the long
+    // frames, 2026-11-30. The land near you is drawn on the same 1 m grid.
+    const x0 = cx * CELL
+    const z0 = cz * CELL
+    const L = GL
+    for (let j = 0; j < LN; j++) for (let i = 0; i < LN; i++) L[j * LN + i] = this.terrain.heightAt(x0 + i, z0 + j)
+    const at = (x: number, z: number): number => {
+      const fx = Math.min(LN - 1.0001, Math.max(0, x - x0))
+      const fz = Math.min(LN - 1.0001, Math.max(0, z - z0))
+      const ix = Math.floor(fx)
+      const iz = Math.floor(fz)
+      const tx = fx - ix
+      const tz = fz - iz
+      const k = iz * LN + ix
+      const a = L[k] + (L[k + 1] - L[k]) * tx
+      const b = L[k + LN] + (L[k + LN + 1] - L[k + LN]) * tx
+      return a + (b - a) * tz
+    }
     for (let i = 0; i < PER_CELL; i++) {
       const x = cx * CELL + rand() * CELL
       const z = cz * CELL + rand() * CELL
-      let h = this.terrain.heightAt(x, z)
-      let d = this.density(x, z, h)
+      let h = at(x, z)
+      let d = this.density(x, z, h, false, at(x + 1, z), at(x, z + 1))
       // On the Undercroft's plaza: grass through the cracks, in patches (a bare stone sheet there read
       // as an untextured grey floor from the meadow, the tour, 2026-11-17). (Its density from the plaza's
       // height: the land under it is the pit's floor, 70 m down, where none grows.)
@@ -335,13 +361,13 @@ export class Grass {
         const top = this.plaza(x, z)
         if (top === null) continue
         h = top
-      } else if (rand() > d || this.occupied(x, z) || this.wet(x, z) || (seaward(x, z) && this.terrain.heightAt(x, z) < SHORE.sea + 0.4)) continue
+      } else if (rand() > d || this.occupied(x, z) || this.wet(x, z, h) || (seaward(x, z) && h < SHORE.sea + 0.4)) continue
       // Clumps: taller in some places, cropped short in others.
       const clump = 0.8 + 0.55 * Math.max(0, Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2) * Math.sin(z * 0.17 + Math.sin(x * 0.11) * 2))
       const sc = (0.65 + rand() * 0.5) * clump
       q.setFromAxisAngle(up, rand() * Math.PI)
       mat.compose(v.set(x, h - 0.04, z), q, s.set(Math.max(0.6, sc), sc * (0.75 + rand() * 0.45), Math.max(0.6, sc)))
-      m.push(...mat.elements)
+      for (let e = 0; e < 16; e++) m.push(mat.elements[e])
       // Lush green in the meadows, toward straw where it is dry, pale and yellow at the dunes.
       const dry = 1 - this.biome.meadow(x, z)
       const sand = this.biome.desert(x, z)

@@ -120,6 +120,9 @@ export const terrainExp = { u: { value: 0 } }
 
 export function makeTerrainMaterial(tex: TerrainTextures, detail: THREE.Texture): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 })
+  // (A short key: by default three keys the program on this function's whole source text — the shader is
+  // written inside it — and builds that string again whenever it checks which program to use.)
+  mat.customProgramCacheKey = () => 'terrain-splat'
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.tLayerColor = { value: tex.color }
     shader.uniforms.tLayerNormal = { value: tex.normal }

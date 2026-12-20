@@ -430,6 +430,9 @@ export class Post {
   /** Follow the renderer's size and pixel ratio (the quality governor changes them). */
   /** Multisampling for the frame (tools may set it; null: by the pixel ratio). */
   static samples: number | null = null
+  /** At the Lowest detail (quality.ts): no multisampling — on integrated graphics the 4x half-float frame's
+   *  memory traffic is a big share of the frame. */
+  lowest = false
   /** The pixel ratio the frame is drawn at inside the canvas (the governor's; the canvas is the screen's). */
   internalRatio: number | null = null
   /** The scene's drawn height in pixels (point sizes: motes, seeds, lanterns, thermals). */
@@ -441,7 +444,7 @@ export class Post {
     // multisampling of a full-size half-float frame is the costliest thing at full resolution —
     // measured on the M-series at pixel ratio 2: the frame's memory traffic, not its shading.)
     const pr = Math.min(this.internalRatio ?? this.renderer.getPixelRatio(), this.renderer.getPixelRatio())
-    const want = Post.samples ?? (pr >= 1.7 ? 2 : 4)
+    const want = Post.samples ?? (this.lowest ? 0 : pr >= 1.7 ? 2 : 4)
     for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
       if (t.samples !== want) {
         t.samples = want

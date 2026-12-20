@@ -13,6 +13,7 @@ import { makeDetailTexture } from './detail-texture'
 import type { Biome } from './biome'
 import { LAYER, makeTerrainMaterial, type TerrainTextures } from './terrain-material'
 import { tallAt } from './tallgrass'
+import { Lattice, type LatticeReq } from './lattice'
 
 const ROOT = 65536
 const LEAF = 64
@@ -67,6 +68,8 @@ interface Chunk {
   lastSeen: number
   /** Its base heights (the noise: the expensive part), kept — a giant's step changes only the delta. */
   base?: Float32Array
+  /** Its base heights asked of the worker, before it is built (lattice.ts). */
+  req?: LatticeReq | null
 }
 
 function nodeKey(level: number, ix: number, iz: number): number {
@@ -118,6 +121,13 @@ function edgeOrder(N: number): Int32Array {
 export class TerrainView {
   readonly group = new THREE.Group()
   readonly material: THREE.MeshStandardMaterial
+  /**
+   * The far batch's own copy (the same shader and the same uniforms): drawn with the near chunks' material,
+   * the one material went batched, plain, batched each frame, and three worked out its program again at
+   * every switch — its parameters and a cache key built from the shader's whole source, ~150 MB of
+   * garbage in 15 s of walking (2026-11-30).
+   */
+  private readonly farMaterial: THREE.MeshStandardMaterial
   private readonly chunks = new Map<number, Chunk>()
   private grid = makeGrid(64)
   private farGrid = makeGrid(32)
@@ -148,7 +158,7 @@ export class TerrainView {
     const VERTS = top.VERTS
     const INDEX = top.index.count
     if (!this.farBatch) {
-      this.farBatch = new THREE.BatchedMesh(FAR_SLOTS, FAR_SLOTS * VERTS, FAR_SLOTS * INDEX, this.material)
+      this.farBatch = new THREE.BatchedMesh(FAR_SLOTS, FAR_SLOTS * VERTS, FAR_SLOTS * INDEX, this.farMaterial)
       this.farBatch.frustumCulled = false
       this.farBatch.receiveShadow = true
       this.farBatch.name = 'terrain-far'
@@ -201,7 +211,9 @@ export class TerrainView {
     textures: TerrainTextures,
   ) {
     this.detail = makeSimplex2(seed + 999)
-    this.material = makeTerrainMaterial(textures, makeDetailTexture(seed))
+    const detailTex = makeDetailTexture(seed)
+    this.material = makeTerrainMaterial(textures, detailTex)
+    this.farMaterial = makeTerrainMaterial(textures, detailTex)
     this.group.name = 'terrain'
   }
 
@@ -263,16 +275,57 @@ export class TerrainView {
     queue.sort((a, b) => dist(a) - dist(b))
     const t0 = performance.now()
     let built = 0
+    // (A chunk's base heights come from the worker — lattice.ts: made here, one chunk was ~4,500 noise
+    // samples, ~7 ms, and the loop builds at least one a frame — at a run through the Grove the land was
+    // ~10 ms of every long frame, 2026-11-30. One whose heights have not come yet waits, and the next
+    // nearest that has them is built instead; the nearest few are asked for each frame. While loading or
+    // after a jump — a big budget, nothing to show meanwhile — they are made here as before.)
+    // (And after a jump — the camera 150 m on since the last frame: a waystone, a teleport, a reload — made
+    // here at once until the land round you is built, as before: there is nothing near to show meanwhile,
+    // and waiting on the worker chunk by chunk held the simulation (it waits for the land) seconds longer —
+    // the discover gate's reveal began too late to be skipped, 2026-12-03.)
+    if (this.lastCam.distanceToSquared(cam) > 150 * 150) this.jumping = true
+    this.lastCam.copy(cam)
+    const now = budgetMs >= 20 || this.jumping
+    let asked = 0
     for (const c of queue) {
       if (built > 0 && performance.now() - t0 > budgetMs) break
+      if (!now && this.needsBase(c)) {
+        const r = this.baseReq(c)
+        if (!r.h && performance.now() - r.at < 2000) {
+          if (++asked >= 12) break
+          continue
+        }
+      }
       this.build(c)
       built++
     }
     this.stats.buildMs = performance.now() - t0
     this.stats.queued = queue.length - built
+    if (this.jumping && this.stats.queued === 0) this.jumping = false
 
     this.reconcile(want)
     this.evict(want)
+  }
+
+  private lattice: Lattice | null = null
+  private readonly lastCam = new THREE.Vector3(Infinity, 0, 0)
+  /** After a jump, until the land round it is built (update). */
+  private jumping = false
+  /** Does this chunk still need its base heights made? */
+  private needsBase(c: Chunk): boolean {
+    const n = this.gridFor(c).H_ROW
+    return !c.base || c.base.length !== n * n
+  }
+  /** Its base heights, asked of the worker once (the same lattice build() reads: one step round it). */
+  private baseReq(c: Chunk): LatticeReq {
+    if (!c.req) {
+      const grid = this.gridFor(c)
+      const step = c.size / grid.N
+      this.lattice ??= new Lattice(this.terrain.base)
+      c.req = this.lattice.request(c.x0 - step, c.z0 - step, grid.H_ROW, step)
+    }
+    return c.req
   }
 
   /** True when every desired chunk is built and shown (used by the loader). */
@@ -442,8 +495,17 @@ export class TerrainView {
     const useDelta = t.delta.touches(c.x0 - step, c.z0 - step, c.size + 2 * step)
     // (Rebuilt after a footfall: the base is as it was; only the delta is read again.)
     let B = c.base
-    const fresh = !B || B.length !== H_ROW * H_ROW
-    if (fresh) B = c.base = new Float32Array(H_ROW * H_ROW)
+    let fresh = !B || B.length !== H_ROW * H_ROW
+    if (fresh) {
+      B = c.base = new Float32Array(H_ROW * H_ROW)
+      // (From the worker, when they came for this grid — the same numbers, made off this thread.)
+      const got = c.req?.h
+      if (got && got.length === B.length) {
+        B.set(got)
+        fresh = false
+      }
+    }
+    c.req = null
     for (let j = 0; j < H_ROW; j++) {
       const z = c.z0 + (j - 1) * step
       for (let i = 0; i < H_ROW; i++) {

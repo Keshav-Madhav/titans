@@ -58,7 +58,7 @@ export interface Settings {
   /** Render resolution: 'auto' (held to 60 a second), or a fixed share of the screen's pixels. */
   resolution: 'auto' | number
   /** Detail (terrain, shadows, plants): 'auto', or 0 high, 1 medium, 2 low. */
-  detail: 'auto' | 0 | 1 | 2
+  detail: 'auto' | 0 | 1 | 2 | 3
   /** How far the ground shakes the camera, 0 … 1 (less by default when the system asks for reduced motion). */
   shake: number
   /** Captions, prompts, cards and pages: 1 as made, up to 1.5. */

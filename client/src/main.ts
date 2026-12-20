@@ -4,6 +4,7 @@
 
 import * as THREE from 'three'
 import './matrix-dirty'
+import { sortShadowDepth } from './shadow-depth'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
   applyDrag,
@@ -218,6 +219,7 @@ const post = new Post(renderer, scene, camera)
 // switching it off with the quality level changed the whole picture in one frame.)
 quality.onApply = () => {
   post.enabled = params.get('post') !== '0'
+  post.lowest = quality.level >= 3
   post.internalRatio = quality.dpr
   post.resize()
 }
@@ -4610,6 +4612,8 @@ let frameCpu = 0
 let qaThrowAt = 0
 let padAt = 0
 
+let shadowSortAt = -1e9
+let shadowFrame = 0
 /** A walking giant's pose, matrices and detail for this frame. */
 function poseGiant(t: Titan, dt: number): void {
   t.pose(terrain, dt)
@@ -4624,6 +4628,12 @@ function frameBody(now: number): void {
   }
   narration.paused = anyOpen()
   input.tick()
+  // (Each kind of shadow caster to its own depth material — shadow-depth.ts; things come and go, so every
+  // few seconds.)
+  if (now - shadowSortAt > 4000) {
+    shadowSortAt = now
+    sortShadowDepth(scene)
+  }
   // The pad, read once a frame (before anything asks the keys).
   input.pollPad(Math.min(0.1, Math.max(0, (now - padAt) / 1000)))
   padAt = now
@@ -5334,6 +5344,15 @@ function frameBody(now: number): void {
   vegetation.cull(camera)
   cullGiants()
   quality.gpuBegin()
+  // (At the Lowest detail the shadow map is drawn every other frame — quality.ts; and 60 % of the rain's
+  // streaks, each placed by a hash of its number, so the rest are an even scatter: on integrated graphics
+  // the streaks' overdraw is a real part of a storm's frame.)
+  weather.rain.count = quality.level >= 3 ? 5400 : 9000
+  {
+    const every = quality.shadowEvery
+    renderer.shadowMap.autoUpdate = every <= 1
+    if (every > 1 && ++shadowFrame % every === 0) renderer.shadowMap.needsUpdate = true
+  }
   { const _t = performance.now(); post.render(dt, sky.sunDir); costNote('render', performance.now() - _t) }
   quality.gpuEnd()
   // (What the last good frame was doing — the console line above says it, to find the cause.)

@@ -24,6 +24,7 @@ const DETAILS: Choice<Settings['detail']> = [
   [0, 'High'],
   [1, 'Medium'],
   [2, 'Low'],
+  [3, 'Lowest'],
 ]
 
 /** The keys that are not rebound: the mouse, the arrows, the pause. */

@@ -460,6 +460,16 @@ class Cloth {
     // sheet. A gentle pull toward that shape — wind and running still have their way with it.
     _a.subVectors(pins[cols - 1], pins[0]).normalize()
     _b.crossVectors(_a, hang).normalize()
+    if (this.segC.length !== cols) {
+      this.segC = new Float64Array(cols)
+      this.widC = new Float64Array(cols)
+    }
+    if (this.tapR.length !== rows) this.tapR = new Float64Array(rows)
+    for (let c = 0; c < cols; c++) {
+      this.segC[c] = this.colSeg(c)
+      this.widC[c] = this.widths[c] ?? this.seg
+    }
+    for (let row = 0; row < rows; row++) this.tapR[row] = this.taper(row)
     for (let s = 0; s < steps; s++) {
       // Integrate: inertia (damped), gravity, the wind (gustier toward the hem).
       for (let row = 1; row < rows; row++) {
@@ -524,39 +534,12 @@ class Cloth {
         p[c * 3 + 2] = q[c * 3 + 2] = pins[c].z
       }
       // Constraints: neighbours down and across keep their distance.
+      // (Each pass its own small method, the lengths worked out once a frame — below: inside this one, too
+      // big for the engine to inline its helpers, every link's length was a number boxed on the heap, ~5,000
+      // a cloth a frame — the cloth the third most garbage of the frame, profiling the walk 2026-11-30.)
       for (let it = 0; it < 6; it++) {
-        for (let row = 0; row < rows; row++) {
-          const w = this.taper(row)
-          for (let c = 0; c < cols; c++) {
-            const i = row * cols + c
-            if (row < rows - 1) this.keep(i, i + cols, this.colSeg(c), row === 0)
-            if (c < cols - 1) this.keep(i, i + 1, (this.widths[c] ?? this.seg) * w, row === 0)
-            // Bend: two rows down, softly — it folds, it does not crumple up on itself.
-            if (row < rows - 2) this.keep(i, i + 2 * cols, this.colSeg(c) * 2, row === 0, 0.35)
-          }
-        }
-        for (let i = cols; i < cols * rows; i++) {
-          this.collide(i, a, b, r)
-          for (const L of limbs) this.collide(i, L.a, L.b, L.r)
-          // (Above the ground: its height under each particle looked up once a frame, below.
-          // Looked up inside every collision, it was ~6,500 terrain samples a frame — most
-          // of the game's main-thread time.)
-          const k = i * 3 + 1
-          if (p[k] < this.floor[i]) {
-            // Ground well above your feet under it is a wall (you stand at a cliff's foot, the
-            // cape hanging back over it): lifted onto it, the hem climbed the rock and stood up
-            // over your head. Against a wall it is pushed back toward you instead, and hangs.
-            // (In water the floor is the surface: there it floats, it is not a wall — treated
-            // as one the cape was shoved in toward you and stood up out of the lake like a fin.)
-            if (!this.water && this.floor[i] > a.y - 0.25) {
-              const dx = a.x - p[k - 1]
-              const dz = a.z - p[k + 1]
-              const d = Math.hypot(dx, dz) || 1
-              p[k - 1] += (dx / d) * 0.02
-              p[k + 1] += (dz / d) * 0.02
-            } else p[k] = this.floor[i]
-          }
-        }
+        this.links()
+        this.bounds(a, b, r, limbs)
       }
       if (this.ceil < Infinity) {
         let py = 0
@@ -568,7 +551,7 @@ class Cloth {
       // give): however hard it is yanked, it cannot stretch out into a streak.
       for (let row = 1; row < rows; row++) {
         for (let c = 0; c < cols; c++) {
-          const max = row * this.colSeg(c) * 1.06
+          const max = row * this.segC[c] * 1.06
           const k = (row * cols + c) * 3
           const dx = p[k] - pins[c].x
           const dy = p[k + 1] - pins[c].y
@@ -587,6 +570,53 @@ class Cloth {
     this.refine(pos.array as Float32Array)
     pos.needsUpdate = true
     this.gridNormals(pos.array as Float32Array)
+  }
+
+  /** This frame's link lengths: down each column, across each row's columns, each row's taper (step). */
+  private segC = new Float64Array(0)
+  private widC = new Float64Array(0)
+  private tapR = new Float64Array(0)
+
+  /** One pass over every link: neighbours down and across keep their distance, two rows down softly. */
+  private links(): void {
+    const { cols, rows, segC, widC, tapR } = this
+    for (let row = 0; row < rows; row++) {
+      const w = tapR[row]
+      for (let c = 0; c < cols; c++) {
+        const i = row * cols + c
+        if (row < rows - 1) this.keep(i, i + cols, segC[c], row === 0)
+        if (c < cols - 1) this.keep(i, i + 1, widC[c] * w, row === 0)
+        // Bend: two rows down, softly — it folds, it does not crumple up on itself.
+        if (row < rows - 2) this.keep(i, i + 2 * cols, segC[c] * 2, row === 0, 0.35)
+      }
+    }
+  }
+
+  /** One pass of keeping out of the body (a → b, radius r), the limbs and the ground. */
+  private bounds(a: THREE.Vector3, b: THREE.Vector3, r: number, limbs: Capsule[]): void {
+    const { cols, rows, p } = this
+    for (let i = cols; i < cols * rows; i++) {
+      this.collide(i, a, b, r)
+      for (let l = 0; l < limbs.length; l++) this.collide(i, limbs[l].a, limbs[l].b, limbs[l].r)
+      // (Above the ground: its height under each particle looked up once a frame, below.
+      // Looked up inside every collision, it was ~6,500 terrain samples a frame — most
+      // of the game's main-thread time.)
+      const k = i * 3 + 1
+      if (p[k] < this.floor[i]) {
+        // Ground well above your feet under it is a wall (you stand at a cliff's foot, the
+        // cape hanging back over it): lifted onto it, the hem climbed the rock and stood up
+        // over your head. Against a wall it is pushed back toward you instead, and hangs.
+        // (In water the floor is the surface: there it floats, it is not a wall — treated
+        // as one the cape was shoved in toward you and stood up out of the lake like a fin.)
+        if (!this.water && this.floor[i] > a.y - 0.25) {
+          const dx = a.x - p[k - 1]
+          const dz = a.z - p[k + 1]
+          const d = Math.sqrt(dx * dx + dz * dz) || 1
+          p[k - 1] += (dx / d) * 0.02
+          p[k + 1] += (dz / d) * 0.02
+        } else p[k] = this.floor[i]
+      }
+    }
   }
 
   /**

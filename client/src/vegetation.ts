@@ -18,6 +18,10 @@ import { inBasin, makeSimplex2, mulberry32, poolBowl, type LakeSystem, type Terr
 import { LAYER } from './terrain-material'
 import type { Biome } from './biome'
 import type { PaintField } from './paint'
+import { Lattice, type LatticeReq } from './lattice'
+
+/** A cell's steps yield this while its ground grid is out at the worker: nothing more to do this frame. */
+const WAIT = 1
 
 const CELL = 96
 /** Within this the boulders are drawn in full detail, three broken shapes (m). */
@@ -88,6 +92,8 @@ interface Batch {
   m: number[] | Float32Array
   c: number[] | Float32Array
   n: number
+  /** Each tree's fixed thinning hash (rebuild's pushThin), worked out the first time it is needed. */
+  h?: Float64Array
 }
 
 function pack(b: Batch): Batch {
@@ -752,7 +758,23 @@ export class Vegetation {
 
   private lastTreeKey = -1
   /** The cell being made a few rows a frame. */
-  private making: { k: number; g: Generator<void, CellData, void> } | null = null
+  private making: { k: number; g: Generator<void | typeof WAIT, CellData, void> } | null = null
+  /** The ground grids asked of the worker, by cell (the one being made and a few ahead of it). */
+  private readonly grids = new Map<number, LatticeReq>()
+  private lattice: Lattice | null = null
+  /** The ground grid round cell (cx, cz): asked for once, kept until the cell is made. */
+  private gridFor(cx: number, cz: number): LatticeReq {
+    const kk = key(cx, cz)
+    let r = this.grids.get(kk)
+    if (!r) {
+      this.lattice ??= new Lattice(this.terrain.base)
+      r = this.lattice.request(cx * CELL - 6, cz * CELL - 6, (CELL + 12) / 2 + 1, 2)
+      // (Cells asked for and then left behind as you moved on: the oldest go.)
+      if (this.grids.size > 48) this.grids.delete(this.grids.keys().next().value!)
+      this.grids.set(kk, r)
+    }
+    return r
+  }
   private sinceLakes = 0
 
   private readonly prepAt = new THREE.Vector3(1e9, 0, 1e9)
@@ -766,7 +788,11 @@ export class Vegetation {
     const ccx = Math.floor(cam.x / CELL)
     const ccz = Math.floor(cam.z / CELL)
     let done = true
-    for (let ring = 0; ring <= r; ring++) {
+    // (While the cell being made waits on its ground from the worker, the next few missing ones ask for
+    // theirs, and the rest of this frame's budget goes to the grass.)
+    let waiting = false
+    let ahead = 0
+    cells: for (let ring = 0; ring <= r; ring++) {
       for (let dz = -ring; dz <= ring; dz++)
         for (let dx = -ring; dx <= ring; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue
@@ -775,7 +801,15 @@ export class Vegetation {
           if (Math.hypot((cx + 0.5) * CELL - cam.x, (cz + 0.5) * CELL - cam.z) >= this.midR + CELL) continue
           const kk = key(cx, cz)
           if (this.cells.has(kk)) continue
-          if (!this.making || this.making.k !== kk) this.making = { k: kk, g: this.genCellSteps(cx, cz) }
+          done = false
+          if (waiting) {
+            if (ahead++ >= 6) break cells
+            this.gridFor(cx, cz)
+            continue
+          }
+          // (After a jump — the 60 ms budget — the near ring's ground made here at once, as before: nothing to
+          // show meanwhile, and waiting on the worker cell by cell kept the land bare longer.)
+          if (!this.making || this.making.k !== kk) this.making = { k: kk, g: this.genCellSteps(cx, cz, budgetMs >= 20) }
           for (;;) {
             if (performance.now() - t0 > budgetMs) return false
             const st = this.making.g.next()
@@ -784,8 +818,11 @@ export class Vegetation {
               this.making = null
               break
             }
+            if (st.value === WAIT) {
+              waiting = true
+              break
+            }
           }
-          done = false
         }
     }
     const gr = Math.ceil(this.grassR / GCELL)
@@ -808,6 +845,9 @@ export class Vegetation {
         done = false
       }
     // (Made some this frame: the repack waits for the next, so both are not in one frame.)
+    // (Never while a cell waits on the worker: reaching here no longer means every cell was made, and the
+    // repack after made the missing ones all at once — 38 cells, a 233 ms frame, the first try.)
+    if (waiting) return false
     return done || performance.now() - t0 < budgetMs * 0.3
   }
 
@@ -846,12 +886,22 @@ export class Vegetation {
       const im = mesh.instanceMatrix.array as Float32Array
       const ic = mesh.instanceColor!.array as Float32Array
       let added = 0
+      // (A fixed hash of the tree's own position: the same trees stay as you move. Worked out once per
+      // cell, and each kept tree copied by hand: a sine and two new array views per far tree, at every
+      // repack — tens of thousands — were the Grove's vegetation share of its long frames, 2026-12-03.)
+      let hs = b.h
+      if (!hs) {
+        hs = b.h = new Float64Array(b.n)
+        for (let i = 0; i < b.n; i++) hs[i] = Math.abs(Math.sin(m[i * 16 + 12] * 12.9898 + m[i * 16 + 14] * 78.233) * 43758.5453) % 1
+      }
       for (let i = 0; i < b.n && at < cap; i++) {
-        // (A fixed hash of the tree's own position: the same trees stay as you move.)
-        const h = Math.abs(Math.sin(m[i * 16 + 12] * 12.9898 + m[i * 16 + 14] * 78.233) * 43758.5453) % 1
-        if (h > keep) continue
-        im.set(m.subarray(i * 16, i * 16 + 16), at * 16)
-        ic.set(c.subarray(i * 3, i * 3 + 3), at * 3)
+        if (hs[i] > keep) continue
+        const s16 = i * 16
+        const d16 = at * 16
+        for (let e = 0; e < 16; e++) im[d16 + e] = m[s16 + e]
+        ic[at * 3] = c[i * 3]
+        ic[at * 3 + 1] = c[i * 3 + 1]
+        ic[at * 3 + 2] = c[i * 3 + 2]
         at++
         added++
       }
@@ -866,9 +916,13 @@ export class Vegetation {
       const counts = shadeN.get(kind)!
       const m = b.m as Float32Array
       for (let i = 0; i < b.n; i++) {
-        const j = Math.hypot(m[i * 16 + 12] - cam.x, m[i * 16 + 14] - cam.z) < SHADE_R ? 0 : 1
+        const dx = m[i * 16 + 12] - cam.x
+        const dz = m[i * 16 + 14] - cam.z
+        const j = dx * dx + dz * dz < SHADE_R * SHADE_R ? 0 : 1
         if (counts[j] >= casters[j].instanceMatrix.count) continue
-        casters[j].instanceMatrix.array.set(m.subarray(i * 16, i * 16 + 16), counts[j] * 16)
+        const dst = casters[j].instanceMatrix.array as Float32Array
+        const d16 = counts[j] * 16
+        for (let e = 0; e < 16; e++) dst[d16 + e] = m[i * 16 + e]
         counts[j]++
       }
     }
@@ -1073,7 +1127,7 @@ export class Vegetation {
 
   /** A cell, made all at once. */
   private genCell(cx: number, cz: number): CellData {
-    const g = this.genCellSteps(cx, cz)
+    const g = this.genCellSteps(cx, cz, true)
     for (;;) {
       const r = g.next()
       if (r.done) return r.value
@@ -1085,7 +1139,7 @@ export class Vegetation {
    * made at once, every new cell coming into view was a missed frame at a run (the forest's 1-in-20
    * hitches, more with the trees reaching 1.4 km). Same random stream, so the same cell either way.
    */
-  private *genCellSteps(cx: number, cz: number): Generator<void, CellData, void> {
+  private *genCellSteps(cx: number, cz: number, now = false): Generator<void | typeof WAIT, CellData, void> {
     const rand = mulberry32((cx * 73856093) ^ (cz * 19349663) ^ 0x5bd1e995)
     const out: CellData = {}
     const batch = (k: keyof CellData) => (out[k] ??= { m: [], c: [], n: 0 })
@@ -1093,12 +1147,22 @@ export class Vegetation {
     const z0 = cz * CELL
     // The ground round the cell (a 6 m margin: the ledge and wall tests reach 4.5 m past a plant), a few
     // rows a step.
+    // (The base land's part from the worker — lattice.ts; made here at once when the whole cell is wanted
+    // now, or when the worker is 2 s late. The land's changes, the delta field, added here.)
     const gn = (CELL + 12) / 2 + 1
-    const gh = new Float32Array(gn * gn)
-    for (let j = 0; j < gn; j++) {
-      if (j % 6 === 0) yield
-      for (let i = 0; i < gn; i++) gh[j * gn + i] = this.terrain.heightAt(x0 - 6 + i * 2, z0 - 6 + j * 2)
+    const req = this.gridFor(cx, cz)
+    while (!req.h) {
+      if (now || performance.now() - req.at > 2000) req.now()
+      else yield WAIT
     }
+    this.grids.delete(key(cx, cz))
+    const base = req.h!
+    const gh = new Float32Array(gn * gn)
+    const delta = this.terrain.delta
+    if (delta.touches(x0 - 6, z0 - 6, (gn - 1) * 2)) {
+      for (let j = 0; j < gn; j++) for (let i = 0; i < gn; i++) gh[j * gn + i] = base[j * gn + i] + delta.sample(x0 - 6 + i * 2, z0 - 6 + j * 2)
+    } else gh.set(base)
+    yield
     const grid = { x0: x0 - 6, z0: z0 - 6, n: gn, h: gh }
     // (Set again after each pause: another cell may be made meanwhile, and set its own.)
     this.hg = grid

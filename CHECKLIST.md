@@ -624,6 +624,34 @@ Each phase ends playable. Phases are in PLAN.md §6.
         brass it drums (inside, in a storm, the drumming is most of what you hear). Not listened to: by
         ear, the user's call. Garbage per frame cut where it was plain: birds, motes, wakes, the bow,
         the dread's watchers, the giants' pose loop, the frame's safety-net state.
+        2026-11-30 → 12-03, performance for weaker machines (user: "ive seen gta and 3d f1 games run on
+        browser with good performance… low or even medium end devices may die"; low fps and stutters both):
+        - The land's heights off the main thread (lattice.ts, a worker): a walk sampled the base terrain
+          ~2,000 times a frame (3.4 ms), 62 % of it the vegetation cells' 2 m ground grids; the terrain chunks'
+          heights too (one chunk ~4,500 samples, ~7 ms, and one was built every frame on the move). Main-thread
+          samples 2,000 → 555 a frame; garbage 3.2 → 1.7 MB a frame; cells made bit-identical (16/16).
+        - Grass cells read a 1 m lattice of the ground (~200 samples, not ~1,500 a cell).
+        - Stutter run (sprint 15 s, frames over 33 ms / over 50 / worst): Grove 37 / 9 / 133 ms → 10 / 1 /
+          67; Dune Sea 58 / 11 / 83 → 1 / 0 / 33; Green 5 / 1 / 67 → 0 / 0 / 33 (land and grass time in the
+          long frames 421 + 261 ms → 40 + 14).
+        - Where to start, from the machine (quality.ts startLevel: the GPU's name, cores, memory, touch):
+          software drawing, phones and Intel HD/UHD at a new Lowest (trees 320 m, grass 28 m, coarser land,
+          no multisampling, the shadow map every other frame, resolution down to half); Iris / AMD integrated
+          / old entry cards at Low; M1/M2 base, GTX 1050-1650 at Medium; this Mac at High (22 GPU names
+          checked). Far over budget (≥ 2x), a step of detail at once, not three windows at the floor first.
+        - Fewer programs re-worked a frame: the far land its own material with a short cache key (its key
+          was the shader's whole source, ~150 MB of strings in 15 s); each kind of shadow caster its own
+          depth material (shadow-depth.ts). Less garbage: the cape's cloth links (~5,000 boxed numbers a frame),
+          the creatures' ground (360 fireflies asked the land twice a frame), the far trees' thinning at
+          each repack (a sine and two array views per tree), Math.hypot on the land's hot paths.
+        - After a jump (the camera 150 m on in a frame: a waystone, a teleport, a reload) the land and the near
+          trees are made at once until built, as before: waiting on the worker held the simulation seconds
+          longer (the discover gate's reveal began too late). The governor's quick drop needs two far-over
+          windows running and the GPU the bottleneck (one window after a jump dropped a fast machine to Medium).
+          At the Lowest the rain draws 60 % of its streaks (an even scatter).
+        Gates: all 61 pass (dismount and awakening once each on a rerun: a giant's foot under the landing, the
+        Mac asleep mid-gate). Run one gate at a time, only with the load under 8 and on the charger (the user,
+        2026-12-03/04: "youre killing the laptop"; off grid, the battery must last).
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
