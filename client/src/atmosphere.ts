@@ -202,6 +202,13 @@ export function installAtmosphere(sunDir: THREE.Vector3, opts: { heightScale?: n
   vec3 fogCol = mix( fogColor, fogColor * vec3( 1.22, 1.08, 0.88 ), fogSun * 0.7 );
   // Far away, the air goes cool and blue-grey (the paintings' distant mountains).
   fogCol = mix( fogCol, fogCol * vec3( 0.9, 0.98, 1.1 ), smoothstep( 700.0, 6000.0, fogDist ) * ( 1.0 - fogSun ) );
+  // (At twilight, looking away from the sun, the sky is still — or already — night-dark, and the air's one
+  // colour, set to sit dark against the glow toward the sun, came out paler than the sky behind it: the far
+  // ranges a pale band against a dark sky, a negative — night tour 1220, sunrise. Away from the sun the air
+  // darkens while the sun is within a few degrees of the horizon; toward it, and by full day or night, as before.)
+  float fogTwi = smoothstep( -0.25, -0.08, ${sun}.y ) * ( 1.0 - smoothstep( 0.04, 0.16, ${sun}.y ) );
+  float fogAway = smoothstep( 0.1, 0.9, -dot( fogRay / max( fogDist, 1e-3 ), ${sun} ) );
+  fogCol *= 1.0 - 0.65 * fogTwi * fogAway;
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogCol, fogFactor );
   // Up into the cloud deck, a tall thing fades into it (no hard band where a cloud layer cuts it).
   // Never quite all the way, and over a deep band: a flat fog-coloured
