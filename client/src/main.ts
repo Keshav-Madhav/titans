@@ -2192,18 +2192,32 @@ const _eye = new THREE.Vector3()
 const scaleDir = new ScaleDirector()
 const bigThings: BigThing[] = []
 let shadowR = 260
+// (Filled each frame into the same objects, and a giant's ground from its own pose's — the base height
+// under its body point kept while it stands, the delta read live: an object for every giant and colossus
+// and the land's noise under every giant, every frame, were ~14 MB of garbage in 15 s walking the Grove;
+// qa/cycle7/allocs.mjs, 2026-12-21. The same numbers; the scale director reads them the same frame.)
+const bigPool: BigThing[] = []
 function gatherBig(): BigThing[] {
   bigThings.length = 0
-  const add = (x: number, z: number, H: number) => {
-    const base = terrain.heightAt(x, z)
-    bigThings.push({ x, z, base, top: base + H })
+  const put = (x: number, z: number, base: number, top: number) => {
+    let b = bigPool[bigThings.length]
+    if (!b) bigPool.push((b = { x: 0, z: 0, base: 0, top: 0 }))
+    b.x = x
+    b.z = z
+    b.base = base
+    b.top = top
+    bigThings.push(b)
   }
-  for (const a of titans.values()) add(a.titan.gait.x, a.titan.gait.z, a.titan.H)
-  for (const t of herd.giants) add(t.gait.x, t.gait.z, t.H)
-  for (const t of farGiants) add(t.gait.x, t.gait.z, t.H)
+  const add = (t: Titan) => {
+    const base = t.groundUnder(terrain)
+    put(t.gait.x, t.gait.z, base, base + t.H)
+  }
+  for (const a of titans.values()) add(a.titan)
+  for (const t of herd.giants) add(t)
+  for (const t of farGiants) add(t)
   for (const f of rocks.formations) {
     if (!isColossus(f.kind as never) || f.float) continue
-    bigThings.push({ x: f.x, z: f.z, base: f.y, top: f.y + f.cy + f.hy })
+    put(f.x, f.z, f.y, f.y + f.cy + f.hy)
   }
   return bigThings
 }

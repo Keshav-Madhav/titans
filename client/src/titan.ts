@@ -448,6 +448,10 @@ export class Titan {
    */
   private readonly baseAt = new Float64Array(15).fill(NaN)
   private baseOf: unknown = null
+  /** The ground under the body point (its base kept while the point stays put, as the pose asks it): the same number as `terrain.heightAt(gait.x, gait.z)`. */
+  groundUnder(terrain: Terrain): number {
+    return this.groundAt(terrain, 4, this.gait.x, this.gait.z)
+  }
   private groundAt(terrain: Terrain, slot: number, x: number, z: number): number {
     const c = this.baseAt
     if (this.baseOf !== terrain.base) {
