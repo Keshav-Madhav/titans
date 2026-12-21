@@ -5063,7 +5063,11 @@ function frameBody(now: number): void {
     if (lanternEmber) (lanternEmber.material as THREE.MeshStandardMaterial).emissiveIntensity = sky.night * (0.55 + 0.25 * Math.sin(now * 0.0011) + 0.1 * Math.sin(now * 0.0037))
     wanderer.backlit = THREE.MathUtils.smoothstep(_bl.x * sky.sunDir.x + _bl.z * sky.sunDir.z, 0.15, 0.75) * (1 - sky.night)
   }
-  wanderer.animate(dt, groundAt, clothWind, Math.max(weather.now.dark, sky.night, sky.dusk * 0.8, inHall(wanderer.pos.x, wanderer.pos.z) && wanderer.pos.y < terrain.base.hallTop - 10 ? 1 : 0))
+  // (Under the Old Wood's canopy the dark comes on sooner: at sunset the lantern was right on the open Green, at
+  // a fifth, but in the wood the same minute was black under the trees and you walked it all but unlit — a
+  // night tour of the giants' places, 2026-12-21. Twilight counts for more there, by how deep the wood is.)
+  const canopy = sky.dusk > 0 ? biome.forest(wanderer.pos.x, wanderer.pos.z) : 0
+  wanderer.animate(dt, groundAt, clothWind, Math.max(weather.now.dark, sky.night, sky.dusk * 0.8, Math.min(1, sky.dusk * 1.6) * canopy, inHall(wanderer.pos.x, wanderer.pos.z) && wanderer.pos.y < terrain.base.hallTop - 10 ? 1 : 0))
   { const _t = performance.now(); water.sync(lakes.lakes, (x, z) => terrain.heightAt(x, z), camera.position); costNote('water', performance.now() - _t) }
   { const _t = performance.now(); water.syncStreams(dt, lakes, (x, z) => terrain.heightAt(x, z)); costNote('streams', performance.now() - _t) }
   water.update(dt)
