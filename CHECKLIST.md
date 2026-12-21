@@ -729,6 +729,11 @@ Each phase ends playable. Phases are in PLAN.md §6.
         drawn 591 -> 655 a run, over 33 ms 94 -> 79, worst 83 -> 67 ms in two of three. And kneeling on a slope
         the foot spun 126 degrees (three writes a bone only when the clips change it; the game's turns piled up
         while the kneel held) — the clips' pose now put back each frame.
+        Logged, small (tour 70 shot 50, 2026-12-21): a fault wall at the valley's edge with the Dune Sea (~18 m
+        sheer, valley 0.58 / desert 0.42) reads as one plain dark-brown slab — its rock half red, half grey, in
+        shade at noon, and the strata's thin band (~48 m a cycle) barely turns over on a wall that short. Real
+        rock, not broken; a finer band for short walls would be a look change for every cliff — judge it with
+        before/after pairs first if taken up.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most

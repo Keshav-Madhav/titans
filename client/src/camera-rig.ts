@@ -107,6 +107,8 @@ export class CameraRig {
    * pulled in to 0.6 m and you faded out — the screen all grass (tour 70, the Old Wood's ninth tree).
    */
   clearPitch = -Infinity
+  /** How far the camera is tilted up over the ground behind you now (eased), over your own tilt. */
+  private slopeUp = 0
 
   /** Signed distance to solid rock (negative inside), so the camera stays out of it. */
   occluder: ((x: number, y: number, z: number) => number) | null = null
@@ -223,7 +225,17 @@ export class CameraRig {
       for (let h = 1; h <= reach; h += 1) p = Math.max(p, Math.atan2(drawn(this.focus.x + hx * h, this.focus.z + hz * h) + 0.5 - this.focus.y, h))
       this.clearPitch = p
     }
-    const pitch = Math.max(this.pitch, -0.08)
+    // Facing down a hill, up over it rather than into your back: the line behind you, at your tilt, met
+    // the slope a metre or two out, the camera was pulled in there and you were hidden from the lens (on
+    // a 21° hillside in the Old Wood, the camera at 1.8 m, the screen all needles and floor — tour 70,
+    // shot 25). Tilted up toward the lowest tilt that clears the slope out to the full distance, at most
+    // ~30° over yours, eased (the pull-in below still takes what is left). Not while aiming (the bow has
+    // its own view), nor under a roof — rising there put the lens in stone. Your own tilt still turns the
+    // gaze (below), so looking up still looks up.
+    const roofedHere = inHall(this.focus.x, this.focus.z, 40)
+    const upWant = this.aiming || roofedHere || !Number.isFinite(this.clearPitch) ? 0 : Math.max(0, Math.min(this.clearPitch, Math.max(this.pitch, -0.08) + 0.55) - Math.max(this.pitch, -0.08))
+    this.slopeUp = this.aiming ? 0 : this.slopeUp + (upWant - this.slopeUp) * Math.min(1, dt * (upWant > this.slopeUp ? 5 : 1.2))
+    const pitch = Math.max(this.pitch, -0.08) + this.slopeUp
     const cp = Math.cos(pitch)
     const cam = this.camera.position
     cam.set(
