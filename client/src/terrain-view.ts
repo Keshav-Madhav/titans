@@ -361,7 +361,10 @@ export class TerrainView {
     const x0 = -ROOT / 2 + ix * size
     const z0 = -ROOT / 2 + iz * size
     if (level < MAX_LEVEL) {
-      const key = nodeKey(level, ix, iz)
+      // (Keyed by the node's place in the tree, level by level — under 350,000, a small integer: keyed by
+      // nodeKey, too big for one, every lookup boxed its key — ~18 MB of garbage in 15 s walking the
+      // Grove; qa/cycle7/allocs.mjs, 2026-12-21.)
+      const key = ((1 << (2 * level)) - 1) / 3 + ix * (1 << level) + iz
       let hc = this.centreH.get(key)
       if (hc === undefined) {
         hc = this.terrain.heightAt(x0 + size / 2, z0 + size / 2)

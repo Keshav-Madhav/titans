@@ -41,6 +41,16 @@ const ease = (x: number): number => x * x * (3 - 2 * x)
 export class Avatar {
   readonly root = new THREE.Group()
   readonly bones = new Map<string, THREE.Bone>()
+  /**
+   * Every bone's turn as the clips left it last frame, put back before the clips are applied: the game
+   * turns bones after them (the feet on the ground, the climbing pose, a tool in hand), and three writes a
+   * bone only when the clips' value for it changes — while the clips held still (kneeling, its clip held;
+   * still on a wall) the next frame's turns went on top of the last's, and on a slope the kneeling foot
+   * spun through 126° in a fifth of a second (qa: kneel on a 0.27 slope, 2026-12-21). Put back, each
+   * frame's turns start from the clips' pose, as when they move.
+   */
+  private clipPose: Float64Array | null = null
+  private poseBones: THREE.Bone[] = []
   private readonly mixer: THREE.AnimationMixer
   private readonly act = new Map<string, THREE.AnimationAction>()
   private phase = 0
@@ -183,6 +193,7 @@ export class Avatar {
   }
 
   update(dt: number, s: AvatarState): void {
+    if (this.clipPose) for (let i = 0; i < this.poseBones.length; i++) this.poseBones[i].quaternion.fromArray(this.clipPose, i * 4)
     // (The speed changes on the simulation's 60 Hz steps: eased, so at 120 Hz the blend and the
     // stride's rate do not move in a staircase.)
     // (In the air it is held where it was: eased toward 0 there, the run's blend slid from jog to walk
@@ -261,7 +272,10 @@ export class Avatar {
     this.at('Jump_Land', Math.min(0.99, this.landT / 0.6 * 0.55 + 0.1))
     this.at('Fixing_Kneeling', 0.3)
     // Idle, the jump's hold and swimming run on their own clocks.
-    this.mixer.update(0)
+    // (The clips applied once, after: they were applied here as well, before these clocks moved — a whole
+    // pass of the mixer a frame whose pose the one below replaced, a bone at a time; three writes a bone
+    // only when its pass's value differs from the pass before, so the pose left is the same. Half the
+    // mixer's work and its garbage — ~18 MB in 15 s walking; qa/cycle7/allocs.mjs, 2026-12-21.)
     for (const n of ['Idle_Loop', 'Jump_Loop', 'Swim_Fwd_Loop', 'Swim_Idle_Loop', 'Push_Loop', 'Crouch_Idle_Loop']) {
       const a = this.act.get(n)
       // (Climbing moves at the pace you climb: still when you hold still.)
@@ -269,6 +283,11 @@ export class Avatar {
       if (a) a.time = (a.time + dt * rate) % a.getClip().duration
     }
     this.mixer.update(0)
+    if (!this.clipPose) {
+      this.poseBones = [...this.bones.values()]
+      this.clipPose = new Float64Array(this.poseBones.length * 4)
+    }
+    for (let i = 0; i < this.poseBones.length; i++) this.poseBones[i].quaternion.toArray(this.clipPose, i * 4)
   }
 
   /** Stride phase (0 … 1): a foot comes down at 0 and 0.5 (the game's footsteps listen). */
