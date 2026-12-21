@@ -5442,7 +5442,10 @@ function frameBody(now: number): void {
     if (performance.now() - lastLookAt < 5000) driftFrom = null
     if (sc.pitch !== null && !awakening.active && !climber.active && !cliff.active && wanderer.grounded && performance.now() - lastLookAt > 5000) {
       if (driftFrom === null) driftFrom = rig.pitch
-      rig.pitch += (Math.max(sc.pitch, -0.22) - rig.pitch) * Math.min(1, dt * 0.55)
+      // (Nor so far that the ground behind you takes the line — the camera pulled into your back and you
+      // faded out, on a hillside under a giant tree, tour 70: no lower than the line clears it, unless
+      // you had it lower yourself.)
+      rig.pitch += (Math.max(sc.pitch, -0.22, Math.min(rig.clearPitch, driftFrom)) - rig.pitch) * Math.min(1, dt * 0.55)
     } else if (driftFrom !== null && !climber.active && !awakening.active) {
       rig.pitch += (driftFrom - rig.pitch) * Math.min(1, dt * 0.55)
       if (Math.abs(rig.pitch - driftFrom) < 0.005) driftFrom = null

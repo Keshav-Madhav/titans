@@ -100,6 +100,13 @@ export class CameraRig {
   /** The scale director's hand (scale.ts): the focus lowered, the distance scaled. */
   drop = 0
   distMul = 1
+  /**
+   * The lowest tilt at which the line out to the full distance clears the drawn ground behind you (this
+   * frame, at this yaw). The scale director's drift up toward a giant keeps above it (main.ts): looking up
+   * at a giant tree from a hillside rising behind you, it tilted the line into the slope, the camera was
+   * pulled in to 0.6 m and you faded out — the screen all grass (tour 70, the Old Wood's ninth tree).
+   */
+  clearPitch = -Infinity
 
   /** Signed distance to solid rock (negative inside), so the camera stays out of it. */
   occluder: ((x: number, y: number, z: number) => number) | null = null
@@ -207,6 +214,14 @@ export class CameraRig {
       const a = h00 + (corner(x0 + s, z0) - h00) * fx
       const b = h01 + (corner(x0 + s, z0 + s) - h01) * fx
       return a + (b - a) * fz
+    }
+    {
+      const hx = Math.sin(this.yaw)
+      const hz = Math.cos(this.yaw)
+      const reach = this.dist * this.distMul
+      let p = -Infinity
+      for (let h = 1; h <= reach; h += 1) p = Math.max(p, Math.atan2(drawn(this.focus.x + hx * h, this.focus.z + hz * h) + 0.5 - this.focus.y, h))
+      this.clearPitch = p
     }
     const pitch = Math.max(this.pitch, -0.08)
     const cp = Math.cos(pitch)
