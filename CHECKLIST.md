@@ -722,6 +722,13 @@ Each phase ends playable. Phases are in PLAN.md §6.
         every frame; all the same numbers. Left: the land's noise itself (numbers boxed between its calls), the
         cape's cloth (inlining its collisions did not change it), three's uniforms. The dismount gate: a landing
         on a rock by the giant's foot is a landing (it failed one run in three on that).
+        Then 1,103 -> ~920 KB (e4cedbe, cc86c78, 1de5271): the giants' feet, the camera's grid corners and landed
+        stones keep the land's base height while they stay put (the delta read live); the land's cover rebuilt only
+        when it changes (checked against the old logic every frame, 5,240 frames); its tree keyed small; the clips
+        applied once. On the 4x slowed CPU sprinting the Grove, 6a26ef5 against 1de5271 in turn, three each: frames
+        drawn 591 -> 655 a run, over 33 ms 94 -> 79, worst 83 -> 67 ms in two of three. And kneeling on a slope
+        the foot spun 126 degrees (three writes a bone only when the clips change it; the game's turns piled up
+        while the kneel held) — the clips' pose now put back each frame.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
