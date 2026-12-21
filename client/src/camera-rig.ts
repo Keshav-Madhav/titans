@@ -234,7 +234,15 @@ export class CameraRig {
     // gaze (below), so looking up still looks up.
     const roofedHere = inHall(this.focus.x, this.focus.z, 40)
     const upWant = this.aiming || roofedHere || !Number.isFinite(this.clearPitch) ? 0 : Math.max(0, Math.min(this.clearPitch, Math.max(this.pitch, -0.08) + 0.55) - Math.max(this.pitch, -0.08))
-    this.slopeUp = this.aiming ? 0 : this.slopeUp + (upWant - this.slopeUp) * Math.min(1, dt * (upWant > this.slopeUp ? 5 : 1.2))
+    // (And no faster than 1 rad a second either way — ~12 cm a frame at 7 m: eased alone, a slope coming up
+    // behind you could swing the camera ~0.3 m in a frame; the pull-in keeps the lens out of the hill
+    // while it rises. Sprinting over the Old Wood's hills, the biggest single-frame moves left are the
+    // pull-in's and the lift's own, as before it — time-limited, so long only on a long frame.)
+    if (this.aiming) this.slopeUp = 0
+    else {
+      const step = (upWant - this.slopeUp) * Math.min(1, dt * (upWant > this.slopeUp ? 5 : 1.2))
+      this.slopeUp += Math.max(-dt, Math.min(dt, step))
+    }
     const pitch = Math.max(this.pitch, -0.08) + this.slopeUp
     const cp = Math.cos(pitch)
     const cam = this.camera.position
