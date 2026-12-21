@@ -198,6 +198,14 @@ export class Striders {
   }
 
   /** Where a leg's foot rests now: out from the body at its angle, a little ahead. */
+  /** Where a leg's foot would rest, across the ground only (x, z; y left as it is). */
+  private restXZ(s: Strider, leg: Leg, out: THREE.Vector3): THREE.Vector3 {
+    const a = s.heading + leg.angle
+    out.x = s.x + Math.sin(a) * REACH + Math.sin(s.heading) * 90
+    out.z = s.z + Math.cos(a) * REACH + Math.cos(s.heading) * 90
+    return out
+  }
+
   private rest(s: Strider, leg: Leg, out: THREE.Vector3): THREE.Vector3 {
     const a = s.heading + leg.angle
     const x = s.x + Math.sin(a) * REACH + Math.sin(s.heading) * 90
@@ -251,7 +259,10 @@ export class Striders {
       let worst: Leg | null = null
       let worstD = 0
       for (const leg of s.legs) {
-        const restAt = this.rest(s, leg, _b)
+        // (Across the ground only — the distance is all it is for: asked for its height too, every leg of
+        // every strider asked the land's noise every frame for nothing, ~16 MB of garbage in 15 s walking
+        // the Grove; qa/cycle7/allocs.mjs, 2026-12-21.)
+        const restAt = this.restXZ(s, leg, _b)
         const d = Math.hypot(leg.foot.x - restAt.x, leg.foot.z - restAt.z)
         if (leg.swing < 0 && d > 170 && d > worstD) {
           worst = leg
