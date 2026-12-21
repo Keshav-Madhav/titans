@@ -733,7 +733,9 @@ Each phase ends playable. Phases are in PLAN.md §6.
         sheer, valley 0.58 / desert 0.42) reads as one plain dark-brown slab — its rock half red, half grey, in
         shade at noon, and the strata's thin band (~48 m a cycle) barely turns over on a wall that short. Real
         rock, not broken; a finer band for short walls would be a look change for every cliff — judge it with
-        before/after pairs first if taken up.
+        before/after pairs first if taken up. — Taken up the same day: fine strata (beds of 1-3 m, sharpened,
+        +-22%), judged by same-frame off/on at seven cliffs (terrainExp bit 2048): beds show on the fault wall,
+        faint layering elsewhere, nothing lost; subtle on a wall that dark. Full sweep before it: 61/61.
         The camera never loses you on a hill (289f25d, afb2e44, 54a799a): tour 70 had 5 of 104 shots with no
         wanderer (the cloak's red counted per shot, tools/tour-check.py; 2 more flagged were only dim) — the scale director's idle tilt up to a giant drove the line
         into the slope behind, and facing down any steep hill the pull-in put the lens in your back (inside 1.6 m

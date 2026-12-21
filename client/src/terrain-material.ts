@@ -436,6 +436,15 @@ export function makeTerrainMaterial(tex: TerrainTextures, detail: THREE.Texture)
           float gBandThick = texture2D(tDetail, vec2(gP.y * 0.0047 + gDip * 0.6 + 0.2, 0.61)).r;
           float gBand = mix(gBandThin, gBandThick, 0.55);
           gAlb *= mix(1.0, 0.74 + 0.46 * gBand, gRockW * 0.8);
+          // Fine strata, beds a metre or three thick: the bands above turn over every 6-50 m and the detail
+          // noise sits near its middle, so a wall under ~30 m (the fault steps at a land's edge) read as one
+          // plain slab of rock — tour 70, the valley's edge with the Dune Sea. Sharpened, so they read as
+          // layers laid down, not a tint. (Tools, bit 2048: without them.)
+          if ((uTerrainExp & 2048) == 0) {
+            float gBedN = texture2D(tDetail, vec2(gP.y * 0.09 + gDip * 1.7, 0.83)).r;
+            float gBed = smoothstep(0.43, 0.57, gBedN);
+            gAlb *= mix(1.0, 0.78 + 0.44 * gBed, gRockW * 0.8);
+          }
         }
         // The Steps' cut walls are dressed stone, not raw cliff (QA cycle 7: up close the terrace
         // risers read as poured concrete). The Steps' weight rides in vColor.r below zero (above
