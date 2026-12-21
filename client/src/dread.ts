@@ -21,7 +21,7 @@
 // (sound, footprints, narration) through `hooks`.
 
 import * as THREE from 'three'
-import { mulberry32, type GaitEvent } from '@titans/shared'
+import { mulberry32, type GaitEvent, type Terrain } from '@titans/shared'
 import { Titan } from './titan'
 
 const _to = new THREE.Vector3()
@@ -192,7 +192,9 @@ export class Dread {
   }
 
   /** Each frame. `discard` collects the walker's gait events (it leaves no prints). */
-  update(dt: number, w: DreadWorld, terrain: { heightAt: (x: number, z: number) => number }): void {
+  // (The whole land, not a height function: the Walker's pose keeps the land's base height under its feet
+  // and reads the delta live — titan.ts groundAt, 2026-12-21 — so a stand-in with only `heightAt` would fail.)
+  update(dt: number, w: DreadWorld, terrain: Terrain): void {
     this.clock += dt
     if (!this.now) {
       // Dawn: once a day, the footprints (on open ground).
@@ -237,7 +239,7 @@ export class Dread {
       this.discardEvents.length = 0
       this.walker.step(dt * 0.6, { forward: 0.7, turn: 0 }, this.discardEvents)
       this.placeWalker(w, 1100)
-      this.walker.pose(terrain as never, dt)
+      this.walker.pose(terrain, dt)
       // Looked at straight on for long, or the fog thins, or three minutes: gone.
       const to = _to.set(this.walker.gait.x - w.player.x, 0, this.walker.gait.z - w.player.z).normalize()
       const fwd = _fwd
