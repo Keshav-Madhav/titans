@@ -734,6 +734,14 @@ Each phase ends playable. Phases are in PLAN.md §6.
         shade at noon, and the strata's thin band (~48 m a cycle) barely turns over on a wall that short. Real
         rock, not broken; a finer band for short walls would be a look change for every cliff — judge it with
         before/after pairs first if taken up.
+        The camera never loses you on a hill (289f25d, afb2e44, 54a799a): tour 70 had 7 of 104 shots with no
+        wanderer (the cloak's red counted per shot) — the scale director's idle tilt up to a giant drove the line
+        into the slope behind, and facing down any steep hill the pull-in put the lens in your back (inside 1.6 m
+        you are hidden); now the drift keeps above the lowest tilt that clears the ground (clearPitch) and the
+        camera rises over a slope behind you (≤ ~30° over your tilt, ≤ 1 rad/s). Tour 71: 0 of 104. Under the Old
+        Wood's canopy the lantern lights at sunset (8517954). Garbage 920 -> 878 KB/frame (b2cc5c9 the scale
+        director's list, b3429ee the striders' legs). The wanderer's jitter (wanderer-study.mjs): screen step sd
+        0-0.07 px at 60, uneven and 120 Hz.
 
 ## P2 playtest (user, 2026-11-03: "i like it alot, there are still small issues… dont hyperfocus")
 - [x] Undercroft: the bow is the only thing below, and it can't be picked up before going up (most
